@@ -8,7 +8,7 @@
 
 ### 项目介绍
 
-《宝石方块 HD 高清重制版》是对经典 FC/NES 消除游戏《Magic Jewelry》（宝石方块）的非官方免费同人 HD 重制。使用 Godot 4.5.1 重新编写游戏逻辑，将原版低分辨率画面重制为高清宝石、界面、动态背景与精灵动画，并在保留经典玩法和音乐体验的基础上，加入现代平台操作与视觉效果。它是独立运行的现代游戏，而非原版模拟器或简单的画面放大滤镜。
+《宝石方块 HD 高清重制版》是对经典 FC/NES 消除游戏《Magic Jewelry》（宝石方块）的非官方免费同人 HD 重制。使用 Godot 4.5.1 重新编写游戏逻辑，将原版低分辨率画面重制为高清宝石、界面、动态背景与精灵动画，并在保留经典玩法和音乐体验的基础上，加入现代平台操作与视觉效果。游戏内图片均为本项目重新制作，未直接使用原版图片素材。它是独立运行的现代游戏，而非原版模拟器或简单的画面放大滤镜。
 
 - **当前版本：** V1.1.2
 - **支持平台：** Windows x64、Android（测试版）
@@ -111,7 +111,7 @@ godot --headless --path . --script res://tests/hidden_continue_runtime.gd --audi
 
 ### About
 
-Magic Jewelry HD Remake is an unofficial, free fan-made high-definition remake of the classic FC/NES matching puzzle game Magic Jewelry. Rebuilt in Godot 4.5.1 with rewritten game logic, redesigned HD gems, interfaces, animated backgrounds and sprites, it preserves the classic gameplay and musical experience while introducing modern controls and visual effects. It is a standalone modern game, not an emulator or a simple upscaling filter.
+Magic Jewelry HD Remake is an unofficial, free fan-made high-definition remake of the classic FC/NES matching puzzle game Magic Jewelry. Rebuilt in Godot 4.5.1 with rewritten game logic, redesigned HD gems, interfaces, animated backgrounds and sprites, it preserves the classic gameplay and musical experience while introducing modern controls and visual effects. All in-game image assets were newly created for this project; no original-game image assets are directly used. It is a standalone modern game, not an emulator or a simple upscaling filter.
 
 - **Current version:** V1.1.2
 - **Platforms:** Windows x64 and Android (test build)
