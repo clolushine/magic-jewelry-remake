@@ -1,0 +1,50 @@
+classic|经典模式|CLASSIC|クラシック|클래식|CLÁSICO|CLASSIQUE|KLASSISCH|CLÁSSICO|經典模式|КЛАССИКА
+quest|远征模式|EXPEDITION|遠征モード|원정|EXPEDICIÓN|EXPÉDITION|EXPEDITION|EXPEDIÇÃO|遠征模式|ЭКСПЕДИЦИЯ
+language|语言|LANGUAGE|言語|언어|IDIOMA|LANGUE|SPRACHE|IDIOMA|語言|ЯЗЫК
+music|音乐鉴赏|MUSIC ROOM|音楽鑑賞|음악 감상|MÚSICA|MUSIQUE|MUSIKZIMMER|MÚSICA|音樂鑑賞|МУЗЫКА
+controls|操作说明|CONTROLS|操作説明|조작 방법|CONTROLES|COMMANDES|STEUERUNG|CONTROLES|操作說明|УПРАВЛЕНИЕ
+quit|退出游戏|EXIT|終了|종료|SALIR|QUITTER|BEENDEN|SAIR|離開遊戲|ВЫХОД
+score|得分|SCORE|スコア|점수|PUNTOS|SCORE|PUNKTE|PONTOS|得分|СЧЁТ
+jewelry|宝石|JEWELRY|宝石|보석|JOYAS|GEMMES|JUWELEN|JOIAS|寶石|КАМНИ
+level|关卡|LEVEL|レベル|레벨|NIVEL|NIVEAU|STUFE|NÍVEL|關卡|УРОВЕНЬ
+next|下组|NEXT|次|다음|SIG.|SUIV.|NEU|PRÓX.|下組|ДАЛЕЕ
+chain|连锁|CHAIN|連鎖|연쇄|CADENA|CHAÎNE|KETTE|COMBO|連鎖|ЦЕПЬ
+advance|进入下一关|STAGE ADVANCED|レベルアップ|레벨 상승|NUEVO NIVEL|NIVEAU SUIVANT|NEUE STUFE|NOVO NÍVEL|進入下一關|НОВЫЙ УРОВЕНЬ
+pause|已暂停|PAUSED|一時停止|일시 정지|PAUSA|PAUSE|PAUSE|PAUSA|已暫停|ПАУЗА
+over|游戏结束|GAME OVER|ゲームオーバー|게임 종료|FIN DEL JUEGO|PARTIE FINIE|SPIELENDE|FIM DE JOGO|遊戲結束|ИГРА ОКОНЧЕНА
+won|远征完成|EXPEDITION CLEAR|遠征クリア|원정 완료|MISIÓN CUMPLIDA|EXPÉDITION FINIE|ZIEL ERREICHT|MISSÃO CUMPRIDA|遠征完成|ЭКСПЕДИЦИЯ ПРОЙДЕНА
+resume|P  继续|P  RESUME|P  再開|P  계속|P  CONTINUAR|P  REPRENDRE|P  WEITER|P  CONTINUAR|P  繼續|P  ПРОДОЛЖИТЬ
+retry|R  再来一局|R  RETRY|R  もう一度|R  재시작|R  REINTENTAR|R  REJOUER|R  NEUSTART|R  REPETIR|R  再來一局|R  ЗАНОВО
+menu|Esc  返回标题|Esc  TITLE|Esc  タイトル|Esc  타이틀|Esc  TÍTULO|Esc  ACCUEIL|Esc  MENÜ|Esc  INÍCIO|Esc  返回標題|Esc  В МЕНЮ
+best|最高分|HIGH SCORE|ハイスコア|최고 점수|RÉCORD|RECORD|REKORD|RECORDE|最高分|РЕКОРД
+back|返回|BACK|戻る|돌아가기|VOLVER|RETOUR|ZURÜCK|VOLTAR|返回|НАЗАД
+hint|方向键选择    Enter 确认|ARROWS   Select     ENTER   Confirm|方向キー 選択    Enter 決定|방향키 선택    Enter 확인|Flechas   Elegir    Enter   Aceptar|Flèches   Choix    Entrée   Valider|Pfeile   Auswahl    Enter   OK|Setas   Escolher    Enter   OK|方向鍵選擇    Enter 確認|Стрелки — выбор   Enter — ОК
+play|播放|PLAY|再生|재생|REPRODUCIR|ÉCOUTER|ABSPIELEN|OUVIR|播放|ИГРАТЬ
+stop|停止|STOP|停止|정지|PARAR|ARRÊTER|STOPP|PARAR|停止|СТОП
+sound|M  声音开关|M  Audio|M  サウンド切替|M  소리|M  Sonido|M  Son|M  Ton|M  Som|M  聲音開關|M  Звук вкл./выкл.
+rule|三个以上同色宝石连成一线即可消除|Match 3 or more gems in a line|同じ宝石を3個以上並べて消す|같은 보석을 3개 이상 연결하세요|Alinea 3 o más joyas iguales|Alignez au moins 3 gemmes identiques|Mindestens 3 gleiche Steine in einer Reihe|Alinhe 3 ou mais joias iguais|三顆以上同色寶石連成一線即可消除|Соберите 3 или более камней одного цвета в ряд
+move|左右键  移动     下键  加速|Left / Right   Move     Down   Faster|左右  移動     下  加速|좌우  이동     아래  가속|Izq. / Der.   Mover     Abajo   Acelerar|Gauche / Droite   Déplacer     Bas   Accélérer|Links / Rechts   Bewegen     Unten   Schneller|Esq. / Dir.   Mover     Baixo   Acelerar|左右鍵  移動     下鍵  加速|Влево/вправо — ход    Вниз — быстрее
+rotate|Z / X  轮换    按住 Shift 反向|Z / X   Cycle     Hold Shift to reverse|Z / X  入替    Shift で逆順|Z / X  회전    Shift 역순|Z / X   Girar     Shift   Invertir|Z / X   Tourner     Shift   Inverser|Z / X   Wechseln     Shift   Umkehren|Z / X   Girar     Shift   Inverter|Z / X  輪換    按住 Shift 反向|Z / X — смена порядка    Shift — наоборот
+drop|空格  落下    P  暂停    R  重开|Space   Drop     P   Pause     R   Retry|Space 落下    P 停止    R 再開|Space 낙하    P 일시 정지    R 재시작|Espacio   Soltar    P   Pausa    R   Reiniciar|Espace   Chute    P   Pause    R   Rejouer|Leertaste   Fallen    P   Pause    R   Neu|Espaço   Soltar    P   Pausa    R   Reiniciar|空白鍵  落下    P  暫停    R  重開|Пробел — сброс вниз   P — пауза   R — заново
+bonus|每消除 70 颗宝石，获得一列魔法宝石|Clear 70 gems for a magic column|70個消すと魔法の宝石が出現|보석 70개마다 마법 기둥 획득|70 joyas dan una columna mágica|70 gemmes donnent une colonne magique|70 Steine ergeben eine magische Säule|70 joias dão uma coluna mágica|每消除 70 顆寶石，獲得一列魔法寶石|За 70 камней — магическая колонна
+return|按任意键返回|PRESS ANY KEY|キーを押して戻る|아무 키나 누르세요|PULSA UNA TECLA|APPUYEZ SUR UNE TOUCHE|TASTE DRÜCKEN|PRESSIONE UMA TECLA|按任意鍵返回|НАЖМИТЕ ЛЮБУЮ КЛАВИШУ
+audiooff|M  已静音|M  MUTED|M  消音中|M  음소거|M  SIN SONIDO|M  MUET|M  STUMM|M  MUDO|M  已靜音|M  БЕЗ ЗВУКА
+audioon|M  声音开启|M  SOUND ON|M  サウンド有効|M  소리 켜짐|M  CON SONIDO|M  SON ACTIF|M  TON AN|M  COM SOM|M  聲音開啟|M  ЗВУК ВКЛ.
+name|简体中文|English|日本語|한국어|Español|Français|Deutsch|Português|繁體中文|Русский
+version|版本|VER.|版|버전|VER.|VER.|VER.|VER.|版本|ВЕР.
+settings|设置|SETTINGS|設定|설정|AJUSTES|RÉGLAGES|OPTIONEN|AJUSTES|設定|НАСТРОЙКИ
+bgm|音乐音量|MUSIC|音楽|음악|MÚSICA|MUSIQUE|MUSIK|MÚSICA|音樂音量|МУЗЫКА
+sfx|音效音量|EFFECTS|効果音|효과음|EFECTOS|EFFETS|EFFEKTE|EFEITOS|音效音量|ЭФФЕКТЫ
+pad|虚拟手柄|TOUCH PAD|タッチ操作|터치 패드|MANDO|MANETTE|TOUCHPAD|CONTROLE|虛擬控制器|СЕНСОРНЫЕ КНОПКИ
+auto|自动|AUTO|自動|자동|AUTO|AUTO|AUTO|AUTO|自動|АВТО
+on|开启|ON|オン|켜기|SÍ|OUI|AN|SIM|開啟|ВКЛ.
+off|关闭|OFF|オフ|끄기|NO|NON|AUS|NÃO|關閉|ВЫКЛ.
+display_mode|显示模式|DISPLAY MODE|表示モード|화면 모드|PANTALLA|AFFICHAGE|ANZEIGE|EXIBIÇÃO|顯示模式|РЕЖИМ ЭКРАНА
+windowed|窗口|WINDOWED|ウィンドウ|창 모드|VENTANA|FENÊTRÉ|FENSTER|JANELA|視窗|В ОКНЕ
+fullscreen|全屏|FULLSCREEN|全画面|전체 화면|PANTALLA COMPLETA|PLEIN ÉCRAN|VOLLBILD|TELA CHEIA|全螢幕|ПОЛНЫЙ ЭКРАН
+joy_move|手柄：十字键 / 左摇杆 移动和加速|PAD: D-PAD / LEFT STICK MOVE & SPEED|パッド：十字キー／左スティック 移動・加速|패드: 방향키 / 왼쪽 스틱 이동·가속|MANDO: CRUCETA / STICK IZQ. MOVER|MANETTE : CROIX / STICK G. DÉPLACER|PAD: STEUERKREUZ / LINKER STICK|CONTROLE: DIRECIONAL / ANALÓGICO ESQ.|控制器：十字鍵 / 左搖桿　移動和加速|КРЕСТОВИНА / Л. СТИК — ХОД И УСКОРЕНИЕ
+joy_action|A / B 轮换　X 落下　Y 重开|A / B CYCLE   X DROP   Y RESTART|A / B 回転　X 落下　Y 再開|A / B 회전　X 낙하　Y 재시작|A / B GIRAR   X CAER   Y REINICIAR|A / B TOURNER   X CHUTE   Y REJOUER|A / B DREHEN   X FALL   Y NEUSTART|A / B GIRAR   X CAIR   Y REINICIAR|A / B 輪換　X 落下　Y 重開|A / B СМЕНА   X СБРОС   Y ЗАНОВО
+joy_pause|START 暂停 / 继续　BACK 返回|START PAUSE / RESUME   BACK RETURN|START 一時停止／再開　BACK 戻る|START 일시정지 / 재개　BACK 뒤로|START PAUSA / SEGUIR   BACK VOLVER|START PAUSE / REPRISE   BACK RETOUR|START PAUSE / WEITER   BACK ZURÜCK|START PAUSA / VOLTAR   BACK RETORNO|START 暫停 / 繼續　BACK 返回|START ПАУЗА / ПРОД.   BACK НАЗАД
+joy_resume|START / +  继续|START / +  RESUME|START / +  再開|START / +  계속|START / +  CONTINUAR|START / +  REPRENDRE|START / +  WEITER|START / +  CONTINUAR|START / +  繼續|START / +  ПРОДОЛЖИТЬ
+joy_retry|Y（上方键）再来一局|Y (TOP)  RETRY|Y（上ボタン）もう一度|Y (위 버튼) 재시작|Y (ARRIBA)  REINTENTAR|Y (HAUT)  REJOUER|Y (OBEN)  NEUSTART|Y (SUPERIOR) REPETIR|Y（上方鍵）再來一局|Y (ВЕРХ)  ЗАНОВО
+joy_menu|BACK / -  返回标题|BACK / -  TITLE|BACK / -  タイトル|BACK / -  타이틀|BACK / -  TÍTULO|BACK / -  ACCUEIL|BACK / -  MENÜ|BACK / -  INÍCIO|BACK / -  返回標題|BACK / -  В МЕНЮ

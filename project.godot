@@ -1,0 +1,23 @@
+config_version=5
+
+[application]
+config/name="宝石方块重制版 Magic Jewelry"
+run/main_scene="res://magic_jewelry.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+config/icon="res://assets/branding/icon.png"
+config/windows_native_icon="res://assets/branding/icon.ico"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0, 0, 0, 1)
+
+[display]
+window/size/viewport_width=256
+window/size/viewport_height=240
+window/size/window_width_override=1024
+window/size/window_height_override=960
+window/stretch/mode="canvas_items"
+window/stretch/scale_mode="fractional"
+window/handheld/orientation=6
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0

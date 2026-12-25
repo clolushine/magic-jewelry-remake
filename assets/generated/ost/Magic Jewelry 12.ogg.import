@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://rdo0mmxdjr1d"
+path="res://.godot/imported/Magic Jewelry 12.ogg-e3d1951ce3f7478a697b96ca3bf678b5.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/generated/ost/Magic Jewelry 12.ogg"
+dest_files=["res://.godot/imported/Magic Jewelry 12.ogg-e3d1951ce3f7478a697b96ca3bf678b5.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

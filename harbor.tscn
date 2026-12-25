@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c0cnjf6o516qe"]
+
+[ext_resource type="Script" uid="uid://ch4xljq1d2y4p" path="res://harbor.gd" id="1_3v5yb"]
+
+[node name="Harbor" type="Node2D"]
+script = ExtResource("1_3v5yb")
