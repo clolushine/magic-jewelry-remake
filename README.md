@@ -94,6 +94,10 @@ godot --headless --path . --script res://tests/hidden_continue_runtime.gd --audi
 
 本仓库不包含原版 ROM、模拟器、历史构建产物、开发缓存或私有测试资料。
 
+### 原创代码许可
+
+本项目由 Shine Zhong 自行编写的程序源代码（包括 GDScript、着色器和原创工具脚本）采用 [MIT License](LICENSE)，适用于 v1.1.2 中的相应原创代码。此许可**不涵盖** `assets/` 中的图像、音乐、音效、字体或其他美术素材，也不涵盖原版游戏、第三方材料、商标或其他不属于本作者的权利。相关素材须另行获得权利人许可；MIT 不代表对这些素材授予再分发权。
+
 ### 原作与版权声明
 
 - 原作：《Magic Jewelry》（FC/NES，1990），黄信维（Hwang Shinwei）开发，RCM 发行。
@@ -192,6 +196,10 @@ godot --headless --path . --script res://tests/hidden_continue_runtime.gd --audi
 ```
 
 The repository does not include original ROMs, emulators, historical builds, development caches or private test material.
+
+### Original source code license
+
+Original program source code authored by Shine Zhong (including GDScript, shaders and original tooling scripts) is licensed under the [MIT License](LICENSE), including the corresponding original code in v1.1.2. This license **does not cover** images, music, sound effects, fonts or other media under `assets/`, the original game, third-party materials, trademarks or other rights not owned by the author. Those materials require separate permission from their respective rights holders; MIT does not grant redistribution rights to them.
 
 ### Original game and rights notice
 
