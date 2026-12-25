@@ -117,6 +117,8 @@ window/handheld/orientation=6
 [rendering]
 renderer/rendering_method="gl_compatibility"
 textures/canvas_textures/default_texture_filter=0
+textures/vram_compression/import_etc2_astc=true
+renderer/rendering_method.mobile="gl_compatibility"
 """,encoding="utf-8")
     (stage/"README.txt").write_text(readme,encoding="utf-8")
     godot_run(["--headless","--editor","--import","--log-file",str(BUILD/"magic-jewelry-import-engine.log")],

@@ -54,7 +54,7 @@
 | 平台 | 运行方式 |
 | --- | --- |
 | Windows x64 | 解压 Windows ZIP，双击 `Magic Jewelry.exe`；无需安装 Godot 或原版游戏模拟器。 |
-| Android | 下载并安装 APK 测试版，打开游戏即可。已进行 Android 15 模拟器测试，尚未覆盖所有实体设备。 |
+| Android | 下载对应架构的 APK 测试版：ARM64 适用于大多数安卓手机，x86_64 主要适用于安卓模拟器。安装后打开游戏即可。已进行 Android 15 模拟器测试，尚未覆盖所有实体设备。 |
 | Godot 源码 | 使用 Godot 4.5.1 打开根目录的 `project.godot`，等待资源导入完成，按 F5 运行。 |
 
 ### 游戏操作
@@ -78,7 +78,7 @@
 1. 安装 Godot 4.5.1（标准版即可，无需 Mono/.NET 版）。
 2. 打开仓库根目录的 `project.godot`。
 3. 等待资源导入，按 F5 运行。
-4. 导出 Windows 或 Android 前安装对应的 Godot 导出模板。Android 还需配置 Android SDK 和 JDK；导出测试 APK 可使用 Android Test 预设，正式签名请使用自己的密钥。导出前创建目标构建目录。
+4. 导出 Windows 或 Android 前安装对应的 Godot 导出模板。Android 还需配置 Android SDK 和 JDK；导出测试 APK 可使用 Android Test（通用）或 Android ARM64 / Android x86_64 独立架构预设，正式签名请使用自己的密钥。导出前创建目标构建目录。
 
 如需自动打包 Windows 版本，可使用 Python 3 运行：
 
@@ -157,7 +157,7 @@ Once published, platform-specific builds will be available under [Releases](http
 | Platform | Instructions |
 | --- | --- |
 | Windows x64 | Extract the Windows ZIP and launch `Magic Jewelry.exe`. Godot and an original-game emulator are not required. |
-| Android | Install and launch the test APK. Android 15 emulator testing has been performed; compatibility with all physical devices has not been verified. |
+| Android | Install and launch the test APK for your architecture: ARM64 for most Android phones, x86_64 mainly for Android emulators. Android 15 emulator testing has been performed; compatibility with all physical devices has not been verified. |
 | Godot source | Open the root `project.godot` in Godot 4.5.1, let assets import, then press F5. |
 
 ### Controls
@@ -181,7 +181,7 @@ Controllers support D-pad and analog movement, cycling, dropping, pausing and re
 1. Install Godot 4.5.1 (the standard edition is sufficient; Mono/.NET is not required).
 2. Open the repository's root `project.godot`.
 3. Wait for assets to import and press F5 to run.
-4. Install the corresponding Godot export templates before exporting for Windows or Android. Android also requires an Android SDK and JDK. Use the Android Test preset for debug APKs and your own signing key for release signing. Create the destination build directory before exporting.
+4. Install the corresponding Godot export templates before exporting for Windows or Android. Android also requires an Android SDK and JDK. Use the Android Test (universal), Android ARM64 or Android x86_64 presets for debug APKs and your own signing key for release signing. Create the destination build directory before exporting.
 
 Optional automated Windows packaging with Python 3:
 
