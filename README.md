@@ -94,9 +94,9 @@ godot --headless --path . --script res://tests/hidden_continue_runtime.gd --audi
 
 本仓库不包含原版 ROM、模拟器、历史构建产物、开发缓存或私有测试资料。
 
-### 原创代码许可
+### 开源许可
 
-本项目由 Shine Zhong 自行编写的程序源代码（包括 GDScript、着色器和原创工具脚本）采用 [MIT License](LICENSE)，适用于 v1.1.2 中的相应原创代码。此许可**不涵盖** `assets/` 中的图像、音乐、音效、字体或其他美术素材，也不涵盖原版游戏、第三方材料、商标或其他不属于本作者的权利。相关素材须另行获得权利人许可；MIT 不代表对这些素材授予再分发权。
+本项目由 Shine Zhong 自行编写的原创程序源代码，以及其自行创作或重制且有权授权的原创美术、图片素材（包括原创宝石、界面、动画精灵、背景及图标），均按 [MIT License](LICENSE) 的条款开放，适用于 v1.1.2 中的相应内容。此许可仅授予作者实际拥有的权利，不涵盖音乐、音效、第三方字体、原版游戏、第三方素材、商标或不属于作者的其他权利。第三方内容仍须依法另行取得许可。
 
 ### 原作与版权声明
 
@@ -197,9 +197,9 @@ godot --headless --path . --script res://tests/hidden_continue_runtime.gd --audi
 
 The repository does not include original ROMs, emulators, historical builds, development caches or private test material.
 
-### Original source code license
+### Open-source license
 
-Original program source code authored by Shine Zhong (including GDScript, shaders and original tooling scripts) is licensed under the [MIT License](LICENSE), including the corresponding original code in v1.1.2. This license **does not cover** images, music, sound effects, fonts or other media under `assets/`, the original game, third-party materials, trademarks or other rights not owned by the author. Those materials require separate permission from their respective rights holders; MIT does not grant redistribution rights to them.
+Original program source code authored by Shine Zhong, and original artwork and image assets created or remade by Shine Zhong that the author has the right to license (including original gems, interfaces, animated sprites, backgrounds and icons), are made available under the terms of the [MIT License](LICENSE), including the corresponding original materials in v1.1.2. This license grants only rights actually held by the author. Music, sound effects, third-party fonts, the original game, third-party materials, trademarks and other rights not owned by the author are excluded. Third-party content remains subject to separate permissions as applicable.
 
 ### Original game and rights notice
 
