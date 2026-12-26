@@ -10,7 +10,7 @@
 
 《宝石方块 HD 高清重制版》是对经典 FC/NES 消除游戏《Magic Jewelry》（宝石方块）的非官方免费同人 HD 重制。使用 Godot 4.5.1 重新编写游戏逻辑，将原版低分辨率画面重制为高清宝石、界面、动态背景与精灵动画，并在保留经典玩法和音乐体验的基础上，加入现代平台操作与视觉效果。游戏内图片均为本项目重新制作，未直接使用原版图片素材。它是独立运行的现代游戏，而非原版模拟器或简单的画面放大滤镜。
 
-- **当前版本：** V1.1.2
+- **当前版本：** V1.2.0
 - **支持平台：** Windows x64、Android（测试版）
 - **开发引擎：** Godot 4.5.1 / GDScript / GL Compatibility
 
@@ -44,8 +44,17 @@
 - 重制高清宝石、菜单和场景，提供纽约、中国长城、巴黎三套动态地标背景。
 - 关卡切换时，背景与音乐同步渐变过渡。
 - 得分飘字、流星、烟花及连续得分时的手柄震动反馈。
-- 支持键盘、手柄和移动端触屏；Windows 支持全屏和窗口模式，Android 使用竖屏适配布局。
+- 支持键盘、手柄和移动端触屏；Windows 支持全屏和窗口模式，Android 支持横竖屏适配与自定义屏幕按键。
 - 支持十种界面语言：简体中文、繁体中文、日语、韩语、英语、法语、德语、俄语、西班牙语、葡萄牙语。
+
+### v1.2.0 更新
+
+- 自定义屏幕按键：支持分别拖动、调整大小、横竖屏独立保存和恢复默认；重新调整默认间距，修复重复触发、遮挡与连发问题。
+- 新增背景自动切换或固定纽约、长城、巴黎的设置；优化竖屏背景、长城山雾及树冠动态，暂停时背景动物继续活动。
+- 新增实时连锁四档浮字反馈，刷新本局纪录时飞入连锁面板；优化竖屏流星轨迹及魔法宝珠明暗辉光。
+- 优化圆形宝石的玫红色调，增强与橙红菱形宝石的辨识度。
+- 音乐鉴赏新增可拖动进度滑块，适当调整播放增益；优化电脑版三角钻石光标、菜单与返回按钮间距。
+- 统一暂停和游戏结束窗口，新增文案适配十种语言；Android 正式发布包采用独立 ARM64 / x86_64 架构，支持覆盖升级。
 
 ### 下载与运行
 
@@ -54,7 +63,7 @@
 | 平台 | 运行方式 |
 | --- | --- |
 | Windows x64 | 解压 Windows ZIP，双击 `Magic Jewelry.exe`；无需安装 Godot 或原版游戏模拟器。 |
-| Android | 下载对应架构的 APK 测试版：ARM64 适用于大多数安卓手机，x86_64 主要适用于安卓模拟器。安装后打开游戏即可。已进行 Android 15 模拟器测试，尚未覆盖所有实体设备。 |
+| Android | 下载对应架构的 APK：ARM64 适用于大多数安卓手机，x86_64 主要适用于安卓模拟器。安装后打开游戏即可。已进行 Android 15 模拟器测试，尚未覆盖所有实体设备。 |
 | Godot 源码 | 使用 Godot 4.5.1 打开根目录的 `project.godot`，等待资源导入完成，按 F5 运行。 |
 
 ### 游戏操作
@@ -71,7 +80,7 @@
 | M | 切换声音 |
 | F11 / Alt + Enter | 切换窗口 / 全屏 |
 
-手柄支持方向键、摇杆、宝石轮换、落下、暂停与重开。Android 支持屏幕虚拟按键；不同手柄的实际按键标识可能不同，请以游戏内提示为准。
+手柄支持方向键、摇杆、宝石轮换、落下、暂停与重开。Android 支持自定义屏幕按键（位置、大小、横竖屏分开保存）；不同手柄的实际按键标识可能不同，请以游戏内提示为准。
 
 ### 源码开发与导出
 
@@ -96,7 +105,7 @@ godot --headless --path . --script res://tests/hidden_continue_runtime.gd --audi
 
 ### 开源许可
 
-本项目由 Shine Zhong 自行编写的原创程序源代码，以及其自行创作或重制且有权授权的原创美术、图片素材（包括原创宝石、界面、动画精灵、背景及图标），均按 [MIT License](LICENSE) 的条款开放，适用于 v1.1.2 中的相应内容。此许可仅授予作者实际拥有的权利，不涵盖音乐、音效、第三方字体、原版游戏、第三方素材、商标或不属于作者的其他权利。第三方内容仍须依法另行取得许可。
+本项目由 Shine Zhong 自行编写的原创程序源代码，以及其自行创作或重制且有权授权的原创美术、图片素材（包括原创宝石、界面、动画精灵、背景及图标），均按 [MIT License](LICENSE) 的条款开放，适用于 v1.2.0 中的相应内容。此许可仅授予作者实际拥有的权利，不涵盖音乐、音效、第三方字体、原版游戏、第三方素材、商标或不属于作者的其他权利。第三方内容仍须依法另行取得许可。
 
 ### 原作与版权声明
 
@@ -113,7 +122,7 @@ godot --headless --path . --script res://tests/hidden_continue_runtime.gd --audi
 
 Magic Jewelry HD Remake is an unofficial, free fan-made high-definition remake of the classic FC/NES matching puzzle game Magic Jewelry. Rebuilt in Godot 4.5.1 with rewritten game logic, redesigned HD gems, interfaces, animated backgrounds and sprites, it preserves the classic gameplay and musical experience while introducing modern controls and visual effects. All in-game image assets were newly created for this project; no original-game image assets are directly used. It is a standalone modern game, not an emulator or a simple upscaling filter.
 
-- **Current version:** V1.1.2
+- **Current version:** V1.2.0
 - **Platforms:** Windows x64 and Android (test build)
 - **Engine:** Godot 4.5.1 / GDScript / GL Compatibility
 
@@ -147,8 +156,17 @@ To keep legitimate high scores fair, the remake marks the run as assisted once t
 - Redesigned HD gems, menus and scenes with animated New York, Great Wall of China and Paris landmark backgrounds.
 - Smooth background and music transitions between stages.
 - Floating score feedback, meteors, fireworks and controller vibration for consecutive scoring.
-- Keyboard, controller and touchscreen support; windowed/fullscreen modes on Windows and a portrait layout on Android.
+- Keyboard, controller and touchscreen support; windowed/fullscreen modes on Windows and portrait and landscape layouts with customizable on-screen buttons on Android.
 - Ten interface languages: Simplified Chinese, Traditional Chinese, Japanese, Korean, English, French, German, Russian, Spanish and Portuguese.
+
+### What's new in v1.2.0
+
+- Customizable on-screen buttons: drag and resize individual controls, save separate portrait/landscape layouts and restore defaults; improved default spacing, input deduplication and repeat timing.
+- Choose automatic or fixed New York, Great Wall or Paris backgrounds; improved portrait framing, Great Wall mist and foliage motion, and ambient animals during pause.
+- Four-tier live chain feedback with record-merging animation, improved portrait meteors and pulsing magic-reward gems.
+- Refined the round gem's rose-magenta hue for clearer distinction from the orange-red diamond gem.
+- Seekable music-room slider, adjusted playback gain, triangular jewel cursor, and improved desktop menu and return-button spacing.
+- Unified pause and game-over controls, localized new UI in all ten languages, and signed ABI-specific Android release packages for ARM64 and x86_64.
 
 ### Download and play
 
@@ -157,7 +175,7 @@ Once published, platform-specific builds will be available under [Releases](http
 | Platform | Instructions |
 | --- | --- |
 | Windows x64 | Extract the Windows ZIP and launch `Magic Jewelry.exe`. Godot and an original-game emulator are not required. |
-| Android | Install and launch the test APK for your architecture: ARM64 for most Android phones, x86_64 mainly for Android emulators. Android 15 emulator testing has been performed; compatibility with all physical devices has not been verified. |
+| Android | Install and launch the APK for your architecture: ARM64 for most Android phones, x86_64 mainly for Android emulators. Android 15 emulator testing has been performed; compatibility with all physical devices has not been verified. |
 | Godot source | Open the root `project.godot` in Godot 4.5.1, let assets import, then press F5. |
 
 ### Controls
@@ -199,7 +217,7 @@ The repository does not include original ROMs, emulators, historical builds, dev
 
 ### Open-source license
 
-Original program source code authored by Shine Zhong, and original artwork and image assets created or remade by Shine Zhong that the author has the right to license (including original gems, interfaces, animated sprites, backgrounds and icons), are made available under the terms of the [MIT License](LICENSE), including the corresponding original materials in v1.1.2. This license grants only rights actually held by the author. Music, sound effects, third-party fonts, the original game, third-party materials, trademarks and other rights not owned by the author are excluded. Third-party content remains subject to separate permissions as applicable.
+Original program source code authored by Shine Zhong, and original artwork and image assets created or remade by Shine Zhong that the author has the right to license (including original gems, interfaces, animated sprites, backgrounds and icons), are made available under the terms of the [MIT License](LICENSE), including the corresponding original materials in v1.2.0. This license grants only rights actually held by the author. Music, sound effects, third-party fonts, the original game, third-party materials, trademarks and other rights not owned by the author are excluded. Third-party content remains subject to separate permissions as applicable.
 
 ### Original game and rights notice
 

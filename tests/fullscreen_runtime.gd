@@ -18,7 +18,7 @@ func _run() -> void:
 	var t: Variant=scene.title
 	t.cursor=5
 	key(scene,KEY_ENTER)
-	assert(t.page==t.Page.SETTINGS and t._setting_count()==4)
+	assert(t.page==t.Page.SETTINGS and t._setting_count()==5)
 	for i in 3:
 		key(scene,KEY_DOWN)
 	assert(t.setting==3)

@@ -14,6 +14,10 @@ uniform vec2 view_size = vec2(256.0,240.0);
 uniform vec2 world_offset = vec2(0.0);
 uniform float world_scale = 1.0;
 uniform bool wide_extension = false;
+// True only while virtual screen controls are actually displayed.
+uniform bool mobile_artwork = false;
+uniform vec4 china_portrait_rect = vec4(0.0);
+uniform vec4 paris_portrait_rect = vec4(0.0);
 uniform sampler2D statue_matte : filter_linear, repeat_disable;
 uniform sampler2D nyc_skyline : filter_nearest, repeat_disable;
 uniform float field_scale = 1.0;
@@ -237,6 +241,14 @@ vec3 world_clouds(vec2 p,vec2 viewport,float t) {
         world_cloud_strip(x+29.0-t*1.35-42.0,y,42.0,110.0),smoothstep(160.0,164.0,p.y));
     return max(upper*high,low*lower);
 }
+// Reflected samples extend the harbor artwork, never the celestial disk.
+// Use the same unreflected center on every panorama and during fades.
+vec2 moon_position(vec2 viewport, vec2 local) {
+    if (wide_extension) {
+        return vec2(viewport.x-13.0,(viewport.y-world_offset.y)/world_scale);
+    }
+    return local;
+}
 vec4 landmark_moon(vec2 p) {
     vec2 moon=p-vec2(23.7,50.1);
     float radius=length(moon);
@@ -312,6 +324,52 @@ vec4 pigeon_at(vec2 texel,vec2 origin,vec2 display_size,float seconds,float spee
     if(walking) { return texture(walk_sheet,uv); }
     return texture(peck_sheet,uv);
 }
+
+// Small, independently moving crowns painted into the existing mountain
+// plates. The masks are in native artwork UVs, never screen coordinates.
+float crown_patch(vec2 uv, vec2 center, vec2 radius) {
+    vec2 d=(uv-center)/radius;
+    return 1.0-smoothstep(0.28,1.0,dot(d,d));
+}
+float china_crown_mask(vec2 uv, bool panorama) {
+    float m=0.0;
+    if(panorama) {
+        m=max(m,crown_patch(uv,vec2(0.074,0.915),vec2(0.082,0.079)));
+        m=max(m,crown_patch(uv,vec2(0.26,0.884),vec2(0.090,0.062)));
+        m=max(m,crown_patch(uv,vec2(0.55,0.934),vec2(0.107,0.072)));
+        m=max(m,crown_patch(uv,vec2(0.65,0.912),vec2(0.058,0.046)));
+        m=max(m,crown_patch(uv,vec2(0.735,0.632),vec2(0.034,0.054)));
+        m=max(m,crown_patch(uv,vec2(0.757,0.795),vec2(0.028,0.038)));
+    } else {
+        m=max(m,crown_patch(uv,vec2(0.076,0.936),vec2(0.086,0.066)));
+        m=max(m,crown_patch(uv,vec2(0.33,0.916),vec2(0.094,0.061)));
+        m=max(m,crown_patch(uv,vec2(0.49,0.944),vec2(0.084,0.058)));
+        m=max(m,crown_patch(uv,vec2(0.605,0.655),vec2(0.043,0.046)));
+        m=max(m,crown_patch(uv,vec2(0.626,0.827),vec2(0.048,0.042)));
+    }
+    return m;
+}
+// Thin, elongated mist currents sit BELOW the far wall and behind the
+// near tower. Two routes drift at different rates; the soft bands never
+// enter the open sky or the foreground stonework.
+float china_valley_mist(vec2 uv, bool panorama, float seconds) {
+    float x=uv.x;
+    float y=uv.y;
+    float route=panorama?0.824:0.871;
+    float reach=panorama?0.795:0.66;
+    float safe=1.0-smoothstep(reach-0.12,reach,x);
+    if(safe<=0.0 || y<route-0.11 || y>0.985) { return 0.0; }
+    float wind=0.43*sin(seconds*0.05235988);
+    float flow=0.36*sin(seconds*0.07853982+1.2);
+    float a=noise2(vec2((x-wind)*9.0,y*8.0+1.8));
+    float b=noise2(vec2((x+flow)*14.0,y*14.0+31.0));
+    float contour=route+0.018*sin(x*18.0+0.3)+0.023*(a-0.5);
+    float lane=1.0-smoothstep(0.006,0.035,abs(y-contour));
+    float lower=1.0-smoothstep(0.003,0.027,abs(y-contour-0.054-0.018*(b-0.5)));
+    float strands=smoothstep(0.23,0.78,a*0.56+b*0.44);
+    return safe*(0.52*lane*strands+0.32*lower*smoothstep(0.23,0.78,b));
+}
+
 vec4 render_landmark(int theme,vec2 p,vec2 world_screen,vec2 viewport,float t) {
     // Match the original world transform without the statue-only rotation.
     // Equal scaling in source pixels, a tiny horizontal crop for Paris.
@@ -323,14 +381,22 @@ vec4 render_landmark(int theme,vec2 p,vec2 world_screen,vec2 viewport,float t) {
     // Portrait has touch controls at the bottom. Raise the artwork (not
     // the shared sky) so the marked animals stay in the visible right lane.
     bool tall=view_size.y>300.0 && !wide_extension;
-    float art_y=world_screen.y+(tall?min(76.0,view_size.y*0.15)/max(world_scale,0.1):0.0);
+    bool china_portrait=theme==1 && tall && china_portrait_rect.z>0.0;
+    bool paris_portrait=theme==2 && tall && paris_portrait_rect.z>0.0;
+    float art_y=world_screen.y+(tall && !china_portrait && !paris_portrait?min(76.0,view_size.y*0.15)/max(world_scale,0.1):0.0);
     if(panorama) {
         // Uniform fit by width, bottom aligned; taller/narrower wide screens
         // reveal extra sky rather than stretch or copy the panorama.
         float art_height=240.0*view_size.x/width;
         art_y=(viewport.y-(view_size.y-art_height))/art_height*240.0;
     }
-    float tail=max(0.0,art_y-239.8);
+    if(china_portrait) {
+        art_y=(viewport.y-china_portrait_rect.y)/china_portrait_rect.w*240.0;
+    }
+    if(paris_portrait) {
+        art_y=(viewport.y-paris_portrait_rect.y)/paris_portrait_rect.w*240.0;
+    }
+    float tail=(china_portrait || paris_portrait)?0.0:max(0.0,art_y-239.8);
     float sample_y=clamp(art_y,0.0,239.8);
     if(tall && tail>0.0) {
         // A native-scale reflected ground/water continuation underneath the
@@ -338,19 +404,30 @@ vec4 render_landmark(int theme,vec2 p,vec2 world_screen,vec2 viewport,float t) {
         float phase=mod(tail,54.0);
         sample_y=239.8-min(phase,54.0-phase);
     }
-    vec2 uv=vec2(panorama?viewport.x/view_size.x:(p.x-128.0)/width+0.5,sample_y/240.0);
+    float art_x=panorama?viewport.x/view_size.x:(p.x-128.0)/width+0.5;
+    if(china_portrait) { art_x=(viewport.x-china_portrait_rect.x)/china_portrait_rect.z; }
+    if(paris_portrait) { art_x=(viewport.x-paris_portrait_rect.x)/paris_portrait_rect.z; }
+    vec2 uv=vec2(art_x,sample_y/240.0);
     vec2 texel=uv*pixels;
     vec3 raw;
     float solid;
     if(theme==1) {
         raw=panorama?texture(great_wall_wide,uv).rgb:texture(great_wall_scene,uv).rgb;
-        if(tall && tail>0.0) {
-            // Extend the actual distant mountains below the control panel;
-            // do not reflect the prominent watchtower or wall a second time.
-            float ridge=mod(p.x+12.0,224.0);
-            ridge=min(ridge,224.0-ridge);
-            vec3 mountain=texture(great_wall_scene,vec2(ridge/256.0,sample_y/240.0)).rgb;
-            raw=mix(raw,mountain,smoothstep(0.0,13.0,tail));
+        if(uv.y>0.53 && art_y>=0.0 && art_y<=239.8) {
+            float wind_mask=china_crown_mask(uv,panorama);
+            if(wind_mask>0.005) {
+                // Restrict the moving ink to foliage, not orange stone or
+                // the mountain silhouette; keep the source edges fixed.
+                float foliage=smoothstep(0.09,0.32,raw.r)*smoothstep(0.09,0.42,raw.b/max(raw.r,0.001));
+                foliage*=1.0-smoothstep(0.32,0.60,raw.g/max(raw.r,0.001));
+                float phase=uv.x*47.0+uv.y*26.0;
+                float gust=sin(animal_seconds*1.30899694+phase);
+                float flutter=sin(animal_seconds*2.61799388+phase*1.91);
+                vec2 sway=vec2(4.2*gust+1.1*flutter,1.5*sin(animal_seconds*1.74532925+phase*1.3))/pixels;
+                vec2 moving_uv=uv+sway*wind_mask;
+                vec3 moving=panorama?texture(great_wall_wide,moving_uv).rgb:texture(great_wall_scene,moving_uv).rgb;
+                raw=mix(raw,moving,foliage*wind_mask*0.90);
+            }
         }
         vec2 encoded=panorama?texture(china_wide_horizon,vec2(uv.x,0.5)).rg:texture(china_horizon,vec2(uv.x,0.5)).rg;
         float skyline=(round(encoded.r*255.0)*256.0+round(encoded.g*255.0))/65535.0;
@@ -358,9 +435,27 @@ vec4 render_landmark(int theme,vec2 p,vec2 world_screen,vec2 viewport,float t) {
     } else {
         vec2 water_uv=uv;
         float water=panorama?smoothstep(0.854,0.870,uv.y):smoothstep(0.883,0.901,uv.y);
+        float water_depth=0.0;
+        if(paris_portrait) {
+            // Only the painted river is extended below the promenade.
+            // Monotonic remapping uses each water row once, not reflected
+            // scenery. Fine wave modulation breaks up long reflections.
+            float water_top=paris_portrait_rect.y+0.902*paris_portrait_rect.w;
+            water=smoothstep(0.895,0.902,uv.y);
+            water_depth=clamp((viewport.y-water_top)/max(1.0,view_size.y-water_top),0.0,1.0);
+            if(viewport.y>=water_top) {
+                water_uv.y=mix(0.902,0.999,water_depth);
+                water_uv.y+=0.0013*sin(viewport.y*3.3+p.x*0.12+t*2.0)*smoothstep(0.0,0.05,water_depth);
+                water=1.0;
+            }
+        }
         water_uv.x+=water*(1.2*sin(p.y*2.6+t*2.4+p.x*0.19)+0.55*cos(p.y*4.6-t*3.1))/width;
         water_uv.y+=water*0.25*sin(t*2.3+p.x*0.42+p.y)/240.0;
         raw=panorama?texture(paris_wide,water_uv).rgb:texture(paris_scene,water_uv).rgb;
+        if(paris_portrait) {
+            float ripple=0.88+0.12*sin(viewport.y*4.1+0.6*sin(p.x*0.2+t*1.7));
+            raw*=mix(1.0,ripple*(1.0-0.28*water_depth),smoothstep(0.02,0.16,water_depth));
+        }
         // Leave real openings in the lattice and arches transparent to sky.
         solid=panorama?smoothstep(0.824,0.840,uv.y):smoothstep(0.866,0.875,uv.y);
     }
@@ -378,6 +473,7 @@ vec4 render_landmark(int theme,vec2 p,vec2 world_screen,vec2 viewport,float t) {
     vec2 moon_p=p;
     float moon_area=1.0-smoothstep(60.0,65.0,p.y);
     moon_p.x-=13.0*moon_area*smoothstep(0.0,24.0,p.x)*(1.0-smoothstep(48.0,69.0,p.x));
+    moon_p=moon_position(viewport,moon_p);
     if(p.y<100.0 && length(moon_p-vec2(23.7,50.1))>11.0) {
         air+=starlight(wide_extension?viewport:moon_p,t)*(1.0-smoothstep(0.03,0.4,length(clouds)));
     }
@@ -388,10 +484,20 @@ vec4 render_landmark(int theme,vec2 p,vec2 world_screen,vec2 viewport,float t) {
     if(world_screen.y<0.0) {
         float fade=smoothstep(-12.0,0.0,world_screen.y);
         air=mix(vec3(0.009,0.014,0.031)+starlight(world_screen,t),air,fade);
-        air_a=mix(1.0,air_a,fade);
+        // The black backing already exists behind the meteors. Keep the
+        // extended sky transparent to them; solid landmark art stays opaque.
+        air_a=mix(clamp(max(air.r,max(air.g,air.b)),0.0,1.0),air_a,fade);
     }
     float near=smoothstep(0.43,0.78,uv.x)*smoothstep(0.32,0.65,uv.y);
     vec3 art=harbor(raw,theme,near);
+    if(theme==1 && art_y>=0.0 && art_y<=239.8) {
+        // Stage-coordinated silver night mist; bright masonry remains
+        // untouched and animals are composited later, in front of it.
+        float mist=china_valley_mist(uv,panorama,animal_seconds)*solid;
+        float stone=smoothstep(0.28,0.65,raw.g/max(raw.r,0.001))*smoothstep(0.16,0.55,brightness);
+        vec3 haze=mix(art_mid.rgb,vec3(0.76,0.81,0.87),0.52)*0.73;
+        art=mix(art,haze,mist*(1.0-stone)*(1.0-0.32*smoothstep(0.28,0.83,brightness)));
+    }
     vec4 color=vec4(art+air*(1.0-art_a),art_a+(1.0-art_a)*air_a);
     // All animal coordinates stay in the same native source coordinate space
     // as their perch/ground, across portrait, windowed and widescreen.
@@ -400,17 +506,34 @@ vec4 render_landmark(int theme,vec2 p,vec2 world_screen,vec2 viewport,float t) {
             // Each authored plate has its own measured perch, both use the
             // very same 16-frame bird; no palette treatment of the animal.
             if(panorama) {
-                color=over_layer(color,crane_at(texel,vec2(1290.0,661.0),118.0,animal_seconds));
+                // Mobile crane stands on the high front crenellation,
+                // away from the lower right virtual-pad group.
+                vec2 perch=mobile_artwork?vec2(1456.0,316.0):vec2(1290.0,661.0);
+                color=over_layer(color,crane_at(texel,perch,mobile_artwork?90.0:118.0,animal_seconds));
             } else {
-                color=over_layer(color,crane_at(texel,vec2(853.0,895.0),152.0,animal_seconds));
+                bool avoid_controls=china_portrait && mobile_artwork;
+                vec2 perch=avoid_controls?vec2(1058.0,456.0):vec2(853.0,895.0);
+                color=over_layer(color,crane_at(texel,perch,avoid_controls?112.0:152.0,animal_seconds));
             }
         } else {
             if(panorama) {
-                color=over_layer(color,pigeon_at(texel,vec2(1433.0,738.0),vec2(36.0,52.0),animal_seconds,0.785));
-                color=over_layer(color,pigeon_at(texel,vec2(1499.0,742.0),vec2(31.0,45.0),animal_seconds+1.4,0.729));
+                if(mobile_artwork) {
+                    // Farther promenade, left of the default right-pad group:
+                    // keep the original walk/peck gait, with smaller sprites.
+                    color=over_layer(color,pigeon_at(texel,vec2(1140.0,746.0),vec2(32.0,46.0),animal_seconds,0.70));
+                    color=over_layer(color,pigeon_at(texel,vec2(1207.0,750.0),vec2(28.0,41.0),animal_seconds+1.4,0.63));
+                } else {
+                    color=over_layer(color,pigeon_at(texel,vec2(1433.0,738.0),vec2(36.0,52.0),animal_seconds,0.785));
+                    color=over_layer(color,pigeon_at(texel,vec2(1499.0,742.0),vec2(31.0,45.0),animal_seconds+1.4,0.729));
+                }
             } else {
-                color=over_layer(color,pigeon_at(texel,vec2(1073.0,994.0),vec2(46.0,67.0),animal_seconds,1.0));
-                color=over_layer(color,pigeon_at(texel,vec2(1147.0,1004.0),vec2(40.0,58.0),animal_seconds+1.4,0.92857));
+                if(paris_portrait && mobile_artwork) {
+                    color=over_layer(color,pigeon_at(texel,vec2(978.0,997.0),vec2(40.0,58.0),animal_seconds,0.87));
+                    color=over_layer(color,pigeon_at(texel,vec2(1034.0,1002.0),vec2(35.0,51.0),animal_seconds+1.4,0.81));
+                } else {
+                    color=over_layer(color,pigeon_at(texel,vec2(1073.0,994.0),vec2(46.0,67.0),animal_seconds,1.0));
+                    color=over_layer(color,pigeon_at(texel,vec2(1147.0,1004.0),vec2(40.0,58.0),animal_seconds+1.4,0.92857));
+                }
             }
         }
     }
@@ -614,7 +737,7 @@ void fragment(){
     }
     bool clear_sky = p.y<100.0 && (p.x<156.0 || p.y<11.5 || p.x<179.0 || p.y>88.0);
     // A broader ivory crescent, independent of the level palette.
-    vec2 moon = p-vec2(23.7,50.1);
+    vec2 moon = moon_position(viewport,p)-vec2(23.7,50.1);
     float radius = length(moon);
     if (radius<12.0) {
         float disk = 1.0-smoothstep(9.45,9.80,radius);
@@ -637,7 +760,7 @@ void fragment(){
         c = ivory*relief*disk*lit;
     }
     bool metal = p.x>156.0 && p.x<181.0 && p.y>62.0;
-    if (clear_sky && !metal && length(p-vec2(24.0,50.0))>11.0) {
+    if (clear_sky && !metal && radius>11.0) {
         c += starlight(wide_extension ? viewport : p,t)*(1.0-smoothstep(0.03,0.4,length(raw)));
     }
     if(p.x>150.0 && p.x<195.0 && p.y>14.0 && p.y<83.0) {
@@ -659,7 +782,8 @@ void fragment(){
     } else {
         cover=max(cover,smoothstep(0.025,0.42,old_light));
     }
-    if(radius<9.8 || world_screen.y<0.0 || world_screen.y>239.8) { cover=1.0; }
+    if(world_screen.y<0.0) { cover=clamp(max(c.r,max(c.g,c.b)),0.0,1.0); }
+    else if(radius<9.8 || world_screen.y>239.8) { cover=1.0; }
     themed=vec4(c,max(cover,old_light))*landmark_weights.x;
     }
     if(landmark_weights.y>0.00001) {

@@ -81,10 +81,11 @@ with tempfile.TemporaryDirectory(prefix="magic-jewelry-export-", dir=BUILD) as t
               "harbor.gdshader.uid","meteor.gd","meteor.gd.uid","firework_burst.gdshader","firework_burst.gdshader.uid","board_frame.gdshader","board_frame.gdshader.uid"]
     files += ["title.tscn","title.gd","title.gd.uid","jewel_ui.gd","jewel_ui.gd.uid"]
     files += ["jewel_gate.gdshader","jewel_gate.gdshader.uid"]
+    files += ["pad_editor.gd","pad_editor.gd.uid","pad_labels.gd","pad_labels.gd.uid"]
     files += [str(p.relative_to(GAME)) for p in sorted((GAME/"assets/generated/ui").glob("*.png"))]
     files += [str(p.relative_to(GAME)) for p in sorted((GAME/"assets/generated/harbor").glob("*.png"))]
     files += ["assets/generated/ost/Magic Jewelry %02d.ogg" % i for i in range(1,17)]
-    files += [str(p.relative_to(GAME)) for p in sorted((GAME/"assets/branding").glob("*")) if p.suffix in (".png",".ico")]
+    files += [str(p.relative_to(GAME)) for p in sorted((GAME/"assets/branding").glob("*")) if p.suffix in (".png",".ico",".svg")]
     for relative in files:
         if relative.endswith((".ogg",".wav")) and (ROOT/"asserts/audios").is_dir():
             original=ROOT/"asserts/audios"/("ogg" if relative.endswith(".ogg") else "sfx")/Path(relative).name
@@ -94,32 +95,11 @@ with tempfile.TemporaryDirectory(prefix="magic-jewelry-export-", dir=BUILD) as t
         dest = stage / relative
         dest.parent.mkdir(exist_ok=True,parents=True)
         shutil.copy2(GAME / relative,dest)
-    (stage / "project.godot").write_text("""config_version=5
-
-[application]
-config/name="宝石方块重制版 Magic Jewelry"
-run/main_scene="res://magic_jewelry.tscn"
-config/features=PackedStringArray("4.5", "GL Compatibility")
-config/icon="res://assets/branding/icon.png"
-config/windows_native_icon="res://assets/branding/icon.ico"
-boot_splash/show_image=false
-boot_splash/bg_color=Color(0, 0, 0, 1)
-
-[display]
-window/size/viewport_width=256
-window/size/viewport_height=240
-window/size/window_width_override=1024
-window/size/window_height_override=960
-window/stretch/mode="canvas_items"
-window/stretch/scale_mode="fractional"
-window/handheld/orientation=6
-
-[rendering]
-renderer/rendering_method="gl_compatibility"
-textures/canvas_textures/default_texture_filter=0
-textures/vram_compression/import_etc2_astc=true
-renderer/rendering_method.mobile="gl_compatibility"
-""",encoding="utf-8")
+    config = (GAME / "project.godot").read_text(encoding="utf-8")
+    config = "".join(line for line in config.splitlines(True) if not line.startswith("_fennara_game_capture="))
+    config = config.replace('window/stretch/mode="viewport"', 'window/stretch/mode="canvas_items"')
+    config = config.replace('window/stretch/scale_mode="integer"', 'window/stretch/scale_mode="fractional"')
+    (stage / "project.godot").write_text(config, encoding="utf-8")
     (stage/"README.txt").write_text(readme,encoding="utf-8")
     godot_run(["--headless","--editor","--import","--log-file",str(BUILD/"magic-jewelry-import-engine.log")],
               BUILD/"magic-jewelry-import.log")
@@ -145,9 +125,13 @@ renderer/rendering_method.mobile="gl_compatibility"
     with zipfile.ZipFile(BUILD/"Magic Jewelry - Windows x64.zip","w",zipfile.ZIP_DEFLATED) as archive:
         archive.write(shipped,shipped.name)
         archive.write(stage/"README.txt","README.txt")
+        for name in ("LICENSE","CREDITS.md"):
+            if (ROOT/name).is_file(): archive.write(ROOT/name,name)
     with zipfile.ZipFile(BUILD/"Magic Jewelry - Godot Source.zip","w",zipfile.ZIP_DEFLATED) as archive:
         for relative in files+["project.godot","README.txt"]:
             archive.write(stage/relative,relative)
+        for name in ("README.md","LICENSE","CREDITS.md"):
+            if (ROOT/name).is_file(): archive.write(ROOT/name,name)
         archive.write(ROOT/"tools/build_magic_jewelry.py","tools/build_magic_jewelry.py")
         archive.write(ROOT/"tools/harbor_foreground_mask.py","tools/harbor_foreground_mask.py")
         for tool in ["ui.tsv","interface.cjs","render_locale_atlases.py"]:

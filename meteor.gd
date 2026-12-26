@@ -5,12 +5,15 @@ const AFTERGLOW := 204
 const DURATION := TRAVEL + AFTERGLOW
 const DELAYS := [0, 39, 96, 128, 180]
 const STARTS := [Vector2(260,-5), Vector2(262,66), Vector2(181,-6), Vector2(262,25), Vector2(208,-6)]
-const ENDS := [Vector2(-8,211), Vector2(-8,181), Vector2(-8,236), Vector2(-8,182), Vector2(-8,213)]
+const METEOR_ANGLES := [39.0,33.0,43.0,35.0,44.0]
 const SIZES := [0.72, 0.48, 0.61, 0.54, 0.76]
 var ticks := 0
 var awarded := 0
 var harbor := false
 var flights: Array[Vector2i] = []
+var flight_themes: Array[int] = []
+var portrait_next_panel := Rect2()
+var portrait_field_scale := 1.0
 # Fireworks are a separate visual timeline; no score or gameplay changes.
 const FIREWORK_DELAYS := [0, 14, 29, 45, 62, 78, 94]
 const FIREWORK_COUNT := 7
@@ -27,6 +30,8 @@ var firework_world_offset := Vector2.ZERO
 var firework_world_scale := 1.0
 var china_horizon: Image
 var china_wide_horizon: Image
+var china_portrait_rect:=Rect2()
+var paris_portrait_rect:=Rect2()
 var fireworks_awarded := 0
 var firework_canvas := Vector2(256,240)
 var firework_board := Rect2(59,16,96,208)
@@ -158,10 +163,12 @@ func _sync_burst_batches() -> void:
 	for j in range(slot,_burst_nodes.size()):
 		_burst_nodes[j].hide()
 
-func configure_fireworks(canvas: Vector2, board: Rect2, portrait: bool) -> void:
+func configure_fireworks(canvas: Vector2, board: Rect2, portrait: bool, next_panel: Rect2=Rect2(), field_scale: float=1.0) -> void:
 	firework_canvas=canvas
 	firework_board=board
 	firework_portrait=portrait
+	portrait_next_panel=next_panel
+	portrait_field_scale=field_scale
 	_sync_burst_batches()
 	queue_redraw()
 
@@ -228,7 +235,10 @@ func _firework_launch_point(lane: int, center: Vector2, theme: int=-1) -> Vector
 		# Match the shader's panoramic/portrait transform and existing skyline.
 		var wide:=not firework_portrait and firework_canvas.x>=300.0
 		var width:=1672.0/941.0*240.0 if wide else (1295.0/1215.0*240.0 if theme==1 else 1312.0/1199.0*240.0)
+		var china_crop:=theme==1 and firework_portrait and china_portrait_rect.size.x>0.0
 		var ux:=start_x/firework_canvas.x if wide else (absf((start_x-firework_world_offset.x)/firework_world_scale)-128.0)/width+0.5
+		if china_crop:
+			ux=(start_x-china_portrait_rect.position.x)/china_portrait_rect.size.x
 		var level:=0.83 if wide else 0.87 # Paris shoreline behind buildings.
 		if theme==1:
 			var profile:=china_wide_horizon if wide else china_horizon
@@ -240,6 +250,10 @@ func _firework_launch_point(lane: int, center: Vector2, theme: int=-1) -> Vector
 		if wide:
 			var art_height:=240.0*firework_canvas.x/width
 			horizon=firework_canvas.y-art_height+art_height*level+5.0
+		elif china_crop:
+			horizon=china_portrait_rect.position.y+china_portrait_rect.size.y*level+5.0
+		elif theme==2 and firework_portrait and paris_portrait_rect.size.y>0.0:
+			horizon=paris_portrait_rect.position.y+paris_portrait_rect.size.y*level+5.0
 		else:
 			var rise:=minf(76.0,firework_canvas.y*0.15) if firework_portrait else 0.0
 			horizon=firework_world_offset.y+240.0*level*firework_world_scale-rise+5.0
@@ -297,6 +311,7 @@ func reset() -> void:
 	ticks = 0
 	awarded = 0
 	flights.clear()
+	flight_themes.clear()
 	fireworks.clear()
 	firework_themes.clear()
 	fireworks_awarded=0
@@ -330,6 +345,7 @@ func _schedule(first: int, limit: int) -> void:
 	for lane in range(first, limit):
 		var remaining: int = DURATION + DELAYS[lane] - (0 if first == 0 else DELAYS[first-1])
 		flights.append(Vector2i(lane,remaining))
+		flight_themes.append(firework_theme)
 		ticks = maxi(ticks,remaining)
 	queue_redraw()
 
@@ -346,8 +362,51 @@ func advance() -> void:
 		flights[i].y -= 1
 		if flights[i].y <= 0:
 			flights.remove_at(i)
+			if i<flight_themes.size():
+				flight_themes.remove_at(i)
 	_sync_burst_batches()
 	queue_redraw()
+
+# One shared trajectory for both the vector and low-cost mobile sprite
+# renderers. Angles are measured down from the leftward horizontal.
+func _meteor_path(lane: int, theme: int=-1) -> PackedVector2Array:
+	if theme<0:
+		theme=firework_theme
+	var start:Vector2=STARTS[lane]
+	var angle:=float(METEOR_ANGLES[lane])
+	if not firework_portrait:
+		var end:=Vector2(-8.0,start.y+(start.x+8.0)*tan(deg_to_rad(angle)))
+		return PackedVector2Array([start,end])
+	var w:=firework_canvas.x
+	var h:=firework_canvas.y
+	var right:=firework_board.end.x+7.0*portrait_field_scale
+	var preview:=portrait_next_panel
+	if preview.size.x<=0.0:
+		preview=Rect2(w-50.0,h*0.34,45.0,h*0.16)
+	var slope:=tan(deg_to_rad(angle))
+	var entry_x:=w+9.0
+	# The upper route emerges in the open corridor just left of the next
+	# piece panel. The second route runs below it; Paris's foreground tower
+	# would obscure that lower route, so use a second upper crossing there.
+	var at_x:=maxf(right+6.0,preview.position.x-3.0)
+	var at_y:=preview.position.y+preview.size.y*(0.30 if lane%2==0 else 0.70)
+	var entry_y:=at_y-(entry_x-at_x)*slope
+	if lane%2==1 and theme!=2:
+		entry_y=preview.end.y+4.0
+	entry_y=clampf(entry_y,8.0,h-70.0)
+	var end_x:=right-_portrait_meteor_span()-12.0
+	var a:=Vector2(entry_x,entry_y)
+	var b:=Vector2(end_x,entry_y+(entry_x-end_x)*slope)
+	# Convert stable screen-space path to the uniformly scaled world node.
+	return PackedVector2Array([(a-position)/scale.x,(b-position)/scale.x])
+
+func _portrait_meteor_span() -> float:
+	var right:=firework_board.end.x+7.0*portrait_field_scale
+	return clampf((firework_canvas.x-right)*0.40,28.0,39.0)
+
+func _flight_theme(index: int) -> int:
+	return flight_themes[index] if index<flight_themes.size() else firework_theme
+
 
 func _mobile_streak(head:Vector2, direction:Vector2, length_px:float, width_px:float, tint:Color) -> void:
 	draw_set_transform(head,direction.angle())
@@ -356,27 +415,25 @@ func _mobile_streak(head:Vector2, direction:Vector2, length_px:float, width_px:f
 
 func _draw_mobile_effects() -> void:
 	# Canvas-space values converted back to the existing world transform.
-	for flight in flights:
+	for index in flights.size():
+		var flight:=flights[index]
 		if flight.y>DURATION:
 			continue
-		var lane:=flight.x
 		var elapsed:=float(DURATION-flight.y)
-		var age:=elapsed/TRAVEL
-		var start:Vector2=STARTS[lane]
-		var finish:Vector2=ENDS[lane]
-		if firework_portrait:
-			var right:=firework_board.end.x+7.0
-			var w:=firework_canvas.x
-			var h:=firework_canvas.y
-			start=(Vector2(lerpf(right,w,0.40 if lane%2==0 else 0.96), h*(0.35 if lane%2==0 else 0.555))-position)/scale.x
-			finish=(Vector2(right+3.0,h*(0.56 if lane%2==0 else 0.615))-position)/scale.x
+		var path:=_meteor_path(flight.x,_flight_theme(index))
+		var start:=path[0]
+		var finish:=path[1]
 		var dir:Vector2=(finish-start).normalized()
-		if age<=1.0:
-			var head:=start.lerp(finish,age)
-			var length_px:=minf(27.0,start.distance_to(head)+1.0)
-			_mobile_streak(head,dir,length_px,8.0,Color.WHITE)
-		elif age<1.5:
-			_mobile_streak(finish,dir,27.0,8.0,Color(1,1,1,(1.5-age)*2.0))
+		var distance:=start.distance_to(finish)
+		var span:=_portrait_meteor_span()/scale.x if firework_portrait else 27.0
+		var width_px:=9.0/scale.x if firework_portrait else 8.0
+		var lead:=elapsed/TRAVEL*distance
+		# Even after the nominal endpoint, keep advecting until the tail
+		# has exited or gone behind the board. Never freeze at the endpoint.
+		if lead<distance+span:
+			var head:=start+dir*lead
+			var length_px:=minf(span,lead+1.0)
+			_mobile_streak(head,dir,length_px,width_px,Color.WHITE)
 	for index in fireworks.size():
 		var f:=fireworks[index]
 		if f.y<0:
@@ -408,9 +465,10 @@ func _draw() -> void:
 	if mobile_sprite_effects:
 		_draw_mobile_effects()
 		return
-	for flight in flights:
+	for index in flights.size():
+		var flight:=flights[index]
 		if flight.y <= DURATION:
-			_draw_streak(flight.x,1.0-float(flight.y)/DURATION)
+			_draw_streak(flight.x,1.0-float(flight.y)/DURATION,_flight_theme(index))
 	_draw_fireworks()
 
 func _visibility(point: Vector2) -> float:
@@ -418,25 +476,10 @@ func _visibility(point: Vector2) -> float:
 		return 0.44
 	return 1.0
 
-func _draw_streak(lane: int, age: float) -> void:
-	var start: Vector2 = STARTS[lane]
-	var finish: Vector2 = ENDS[lane]
-	if _compact_portrait():
-		var right:=firework_board.end.x+7.0
-		var w:=firework_canvas.x
-		var h:=firework_canvas.y
-		var start_screen:=Vector2(lerpf(right,w,0.40 if lane==0 else 0.96), h*(0.35 if lane==0 else 0.555))
-		var end_screen:=Vector2(right+3.0,h*(0.56 if lane==0 else 0.615))
-		start=(start_screen-position)/scale.x
-		finish=(end_screen-position)/scale.x
-	elif firework_portrait:
-		# The portrait sky is the right-hand strip between the board and the
-		# landmark/HUD. Preserve original timing and direction while placing
-		# the visible streak through that strip, not behind the center board.
-		var start_screen:=Vector2(firework_canvas.x+5.0,firework_canvas.y*float([0.31,0.37,0.29,0.40,0.35][lane]))
-		var end_screen:=Vector2(firework_board.end.x-9.0,firework_canvas.y*float([0.47,0.55,0.43,0.57,0.50][lane]))
-		start=(start_screen-position)/scale.x
-		finish=(end_screen-position)/scale.x
+func _draw_streak(lane: int, age: float, theme: int=-1) -> void:
+	var path:=_meteor_path(lane,theme)
+	var start:=path[0]
+	var finish:=path[1]
 	var normal := (finish-start).normalized().orthogonal()
 	var elapsed := age*DURATION
 	var progress := minf(elapsed/TRAVEL,1.0)

@@ -5,6 +5,8 @@ const FIELD := Vector2(59, 16)
 const CELL := 16
 const UI = preload("res://jewel_ui.gd")
 const Title = preload("res://title.gd")
+const PadEditor = preload("res://pad_editor.gd")
+const PadLabels = preload("res://pad_labels.gd")
 const GEMS := [
 	preload("res://assets/generated/harbor/1_rose.png"),
 	preload("res://assets/generated/harbor/2_topaz.png"),
@@ -88,6 +90,10 @@ var paused := false:
 		paused = value
 		if value:
 			_stop_haptic()
+			if mobile_layout:
+				_clear_virtual_touches()
+				horizontal=0
+				repeat_ticks=0
 		if is_node_ready():
 			_apply_audio_pause()
 			sky.pause_palette(value or _backgrounded)
@@ -112,6 +118,11 @@ var stage_banner := 0
 const SCORE_LIFT_END := 32.0
 const SCORE_IMPACT_TICKS := 20
 var _score_impact_ticks := 0
+const CHAIN_IMPACT_TICKS := 20
+var _chain_display_best := 0
+var _chain_impact_ticks := 0
+# Reward column visibility follows fixed gameplay ticks, never render FPS.
+var _magic_blink_ticks := 0
 var clock := 0
 var last_cue: StringName
 var _music := AudioStreamPlayer.new()
@@ -126,6 +137,13 @@ const PAD := preload("res://assets/generated/ui/pad.png")
 const PORTRAIT := [Vector2(28,309),Vector2(108,309),Vector2(68,309),Vector2(150,309),Vector2(230,309),Vector2(190,309),Vector2(128,262),Vector2(175,262),Vector2(81,262)]
 const WIDE := [Vector2(-24,83),Vector2(-24,127),Vector2(-24,171),Vector2(280,83),Vector2(280,127),Vector2(280,171),Vector2(280,28),Vector2(280,215),Vector2(-24,28)]
 var touches := {}
+var _mobile_move_fingers := {}
+var _mobile_pause_size := 28.0
+var pad_editor := PadEditor.new()
+var _title_pad_preview := Node2D.new()
+const TOUCH_REPEAT_DELAY_MS := 250
+const TOUCH_REPEAT_INTERVAL_MS := 133
+var _touch_repeat_at := 0
 # A single active physical/virtual controller avoids duplicate native + BetterJoy events.
 var _joy_device := -1
 var _last_gamepad := false
@@ -148,13 +166,16 @@ var _mobile_signatures: Array=[]
 var _mobile_layout_signature: Array=[]
 var _mobile_harbor_signature: Array=[]
 
-func _setup_mobile_draw_layers() -> void:
-	if not OS.has_feature("mobile"):
+func _setup_mobile_draw_layers(force_for_qa:bool=false) -> void:
+	if not OS.has_feature("mobile") and not force_for_qa:
 		return
 	var methods:=["_draw_pad","_draw_board_pieces","_draw_hud_layer","_draw_score_flight","_draw_overlay_layer"]
 	for method in methods:
 		var layer:=Node2D.new()
 		layer.name="MobileCache"+method
+		# Custom positions may overlap any HUD or field artwork. Modal overlays
+		# must still cover the controls. Keep cache signatures/order unchanged.
+		layer.z_index=20 if method=="_draw_overlay_layer" else (10 if method=="_draw_pad" else 0)
 		layer.hide()
 		layer.draw.connect(Callable(self,method).bind(layer))
 		add_child(layer)
@@ -173,13 +194,13 @@ func _sync_mobile_draw_layers(force:bool=false) -> void:
 	var magic_next:=((clock>>3)&1) if game.phase not in [Rules.Phase.LOST,Rules.Phase.WON] and game.upcoming.has(Rules.MAGIC) else 0
 	var flash_frame:=int(game.ticks/5.0) if game.phase==Rules.Phase.CLEARING else 0
 	var loss_frame:=mini(game.ticks,182) if game.phase==Rules.Phase.LOST else 0
-	var has_flight:=game.phase==Rules.Phase.CLEARING and game.pending_score>0
+	var has_flight:=game.phase==Rules.Phase.CLEARING and (game.pending_score>0 or (game.chain>1 and game.ticks<Rules.CLEAR_TICKS-1))
 	var keys:Array=[
-		[using_pad,hash(touches),_pad_size,hash(_mobile_pad_centers)],
-		[game.phase,game.origin,hash(game.cells),hash(game.entrance),hash(game.active),hash(game.marked),flash_frame,loss_frame,magic_board,sky.palette,_portrait_scale,_portrait_origin],
-		[game.score,game.cleared,game.stage,game.progress,game.best_chain,game.chain,game.phase,game.origin.y>=0,hash(records),hash(game.upcoming),magic_next,sky.palette,_score_impact_ticks,stage_banner>0,ui.language,game.expedition,wide,_portrait_hud_scale,_portrait_width],
-		[has_flight,game.ticks if has_flight else 0,game.pending_score,game.chain,hash(game.marked) if has_flight else 0,_portrait_scale,_portrait_origin],
-		[paused,game.phase,loss_frame>=182,_last_gamepad,using_pad,ui.language,_portrait_scale,_portrait_origin]
+		[using_pad,hash(touches),_pad_size,hash(_mobile_pad_centers),paused,game.phase,pad_editor.revision],
+		[game.phase,game.origin,hash(game.cells),hash(game.entrance),hash(game.active),hash(game.marked),flash_frame,loss_frame,magic_board,_magic_blink_ticks,sky.palette,_portrait_scale,_portrait_origin],
+		[game.score,game.cleared,game.stage,game.progress,game.best_chain,game.chain,game.phase,game.origin.y>=0,hash(records),hash(game.upcoming),magic_next,sky.palette,_score_impact_ticks,_chain_display_best,_chain_impact_ticks,stage_banner>0,ui.language,game.expedition,wide,_portrait_hud_scale,_portrait_width],
+		[has_flight,game.ticks if has_flight else 0,game.pending_score,game.chain,hash(game.marked) if has_flight else 0,_chain_display_best,ui.language,_portrait_scale,_portrait_origin,_portrait_hud_scale,_portrait_width],
+		[paused,game.phase,loss_frame>=182,_last_gamepad,using_pad,ui.language,_portrait_scale,_portrait_origin,hash(touches),pad_editor.revision]
 	]
 	for i in _mobile_layers.size():
 		if force or keys[i]!=_mobile_signatures[i]:
@@ -200,19 +221,37 @@ func _board_draw_transform(canvas: CanvasItem=null) -> void:
 	else:
 		target.draw_set_transform(Vector2.ZERO)
 
+var _portrait_top := 0.0
+
+# Same preview panel geometry as _draw_portrait_hud, in screen coordinates.
+func _portrait_meteor_preview_rect() -> Rect2:
+	var z:=_portrait_hud_scale
+	var top:=_portrait_origin.y-7.0*_portrait_scale
+	var ratio:=UI.CHAIN.get_height()/float(UI.CHAIN.get_width())
+	var next_y:=top+(65.0+73.0)*z*ratio+8.0*z
+	var next_w:=37.0*z*1.20
+	return Rect2(_portrait_width-5.0-next_w,next_y,next_w,next_w*UI.NEXT.get_height()/float(UI.NEXT.get_width()))
 func _configure_portrait_board(target: Vector2i) -> void:
 	# Reset wide-world-only placement when entering portrait.
 	sky.position=Vector2.ZERO
 	sky.paint.set_shader_parameter("wide_extension",false)
 	_portrait_width=float(target.x)
 	# Leave a dedicated right-hand artwork lane; the HUD no longer competes with the field.
-	_portrait_hud_scale=clampf((target.y-250.0)/140.0,0.64,1.0)
-	_portrait_scale=clampf(minf(1.43,minf((target.x-114.0)/96.0,(target.y-140.0)/240.0)),0.70,1.43)
-	_portrait_origin=Vector2(16.0+(target.x-256.0)*0.12,67.0+CELL*_portrait_scale)
+	# Keep the harbor at full height. Only the foreground starts below the status bar.
+	var safe := _mobile_safe_insets(target)
+	_portrait_top = safe.y
+	var available := target.y - _portrait_top
+	_portrait_hud_scale=clampf((available-250.0)/140.0,0.64,1.0)
+	# Reserve room for two rows of thumb controls including the home indicator.
+	var reserve := maxf(140.0,160.0+safe.w) if using_pad or screen==Screen.MENU else 140.0
+	_portrait_scale=clampf(minf(1.43,minf((target.x-114.0)/96.0,(available-reserve)/240.0)),0.62,1.43)
+	_portrait_origin=Vector2(16.0+(target.x-256.0)*0.12,_portrait_top+67.0+CELL*_portrait_scale)
 	var world_scale := minf(target.x/256.0*1.10,(target.y-maxf(124.0,60.0+173.0*_portrait_hud_scale))/240.0)
 	var world_offset := Vector2(target.x-256.0*world_scale,target.y-240.0*world_scale)
 	sky.configure_view(Vector2(target),world_offset,world_scale)
-	sky.meteor.configure_fireworks(Vector2(target),Rect2(_portrait_origin,Vector2(Rules.WIDTH,Rules.HEIGHT)*CELL*_portrait_scale),true)
+	sky.configure_china_portrait(Vector2(target),world_scale,_portrait_origin.y+Rules.HEIGHT*CELL*_portrait_scale-32.0,using_pad)
+	sky.configure_paris_portrait(Vector2(target),world_scale,_portrait_origin.y+Rules.HEIGHT*CELL*_portrait_scale-4.0,using_pad)
+	sky.meteor.configure_fireworks(Vector2(target),Rect2(_portrait_origin,Vector2(Rules.WIDTH,Rules.HEIGHT)*CELL*_portrait_scale),true,_portrait_meteor_preview_rect(),_portrait_scale)
 	sky.paint.set_shader_parameter("field_origin",_portrait_origin)
 	sky.paint.set_shader_parameter("field_end",_portrait_origin+Vector2(Rules.WIDTH,Rules.HEIGHT)*CELL*_portrait_scale)
 	sky.paint.set_shader_parameter("field_scale",_portrait_scale)
@@ -255,8 +294,76 @@ func mobile_canvas_for(pixels: Vector2i) -> Vector2i:
 
 func pad_centers() -> Array:
 	if mobile_layout and not _mobile_pad_centers.is_empty():
-		return _mobile_pad_centers
+		return pad_editor.centers if pad_editor.centers.size()==7 else _mobile_pad_centers
 	return WIDE if wide else PORTRAIT
+
+func _pad_button_size(i: int) -> float:
+	if mobile_layout and pad_editor.sizes.size()==7:
+		return pad_editor.sizes[i]
+	return _mobile_pause_size if mobile_layout and i==6 else _pad_size
+
+# Safe-area values are in the logical coordinates used for the pad.
+func _mobile_safe_insets(target: Vector2i) -> Vector4:
+	if OS.has_feature("web"):
+		return Vector4(
+			clampf(float(JavaScriptBridge.eval("window.jewelLeftRatio || 0", true)),0.0,0.15)*target.x,
+			clampf(float(JavaScriptBridge.eval("window.jewelTopRatio || 0", true)),0.0,0.15)*target.y,
+			clampf(float(JavaScriptBridge.eval("window.jewelRightRatio || 0", true)),0.0,0.15)*target.x,
+			clampf(float(JavaScriptBridge.eval("window.jewelBottomRatio || 0", true)),0.0,0.15)*target.y)
+	if OS.has_feature("android") or OS.has_feature("ios"):
+		var screen_size := DisplayServer.screen_get_size()
+		var area := DisplayServer.get_display_safe_area()
+		if screen_size.x>0 and screen_size.y>0 and area.size.x>0 and area.size.y>0:
+			return Vector4(clampf(float(area.position.x)/screen_size.x,0.0,0.15)*target.x,
+				clampf(float(area.position.y)/screen_size.y,0.0,0.15)*target.y,
+				clampf(float(screen_size.x-area.end.x)/screen_size.x,0.0,0.15)*target.x,
+				clampf(float(screen_size.y-area.end.y)/screen_size.y,0.0,0.15)*target.y)
+	return Vector4.ZERO
+
+func _configure_mobile_pad(target: Vector2i, landscape: bool) -> void:
+	var safe := _mobile_safe_insets(target)
+	var gap := 12.0
+	var lx: float
+	var rx: float
+	var first_y: float
+	var second_y: float
+	var pause_at: Vector2
+	if landscape:
+		# Board frame spans local x=53..161; below the HUD the two lanes are free.
+		var left_edge := safe.x+14.0
+		var left_end := position.x+47.0
+		var right_start := position.x+167.0
+		var right_edge := target.x-safe.z-14.0
+		var lane := maxf(1.0,minf(left_end-left_edge,right_edge-right_start))
+		_pad_size=clampf((lane-gap)/2.0,24.0,42.0)
+		# Anchor groups at the safe left/right edges instead of centering
+		# them between the screen edge and the board.
+		lx=left_edge+_pad_size+gap*0.5-position.x
+		rx=right_edge-_pad_size-gap*0.5-position.x
+		second_y=target.y-safe.w-10.0-_pad_size*0.5-position.y
+		first_y=second_y-_pad_size-gap
+		pause_at=Vector2(target.x-safe.z-23.0,safe.y+23.0)-position
+	else:
+		var board_end := _portrait_origin.y+(240.0-FIELD.y)*_portrait_scale
+		var end_y := target.y-safe.w-6.0
+		var available := maxf(1.0,end_y-board_end-5.0)
+		_pad_size=clampf(minf((available-gap)/2.0,(target.x-safe.x-safe.z-24.0-2.0*gap-22.0)/4.0),23.0,42.0)
+		lx=safe.x+12.0+_pad_size+gap*0.5
+		rx=target.x-safe.z-12.0-_pad_size-gap*0.5
+		first_y=board_end+5.0+maxf(0.0,(available-2.0*_pad_size-gap)*0.5)+_pad_size*0.5
+		second_y=first_y+_pad_size+gap
+		# The separate pause control occupies the bottom of the artwork lane,
+		# clear of the preview, the board and the six action buttons.
+		pause_at=Vector2(target.x-safe.z-22.0,board_end-24.0)
+	var d := (_pad_size+gap)*0.5
+	_mobile_pause_size=minf(30.0,_pad_size*0.80)
+	_mobile_pad_centers.assign([
+		Vector2(lx-d,first_y),Vector2(lx+d,first_y),Vector2(lx,second_y),
+		Vector2(rx-d,first_y),Vector2(rx+d,first_y),Vector2(rx,second_y),pause_at])
+	var sizes: Array[float]=[]
+	for i in 7:
+		sizes.append(_mobile_pause_size if i==6 else _pad_size)
+	pad_editor.configure(_mobile_pad_centers,sizes,target,position,safe,landscape)
 
 func _setup_mobile_backdrop() -> void:
 	_mobile_backdrop.z_index=-100
@@ -304,7 +411,7 @@ func _layout() -> void:
 		elif desktop_full and not landscape and show_pad:
 			new_pos.y=(target.y-340.0)*0.5
 	if window.content_scale_size!=target or using_pad!=show_pad or wide!=landscape or position!=new_pos or title.layout_size!=Vector2(target if expanded else Vector2i(256,240)):
-		touches.clear()
+		_clear_virtual_touches()
 		wide=landscape
 		using_pad=show_pad
 		position=new_pos
@@ -316,27 +423,16 @@ func _layout() -> void:
 		_mobile_backdrop.size=Vector2(target)
 		_mobile_pad_centers.clear()
 		_pad_size=36.0
+		sky.paint.set_shader_parameter("mobile_artwork",show_pad)
 		if _portrait_play():
 			_configure_portrait_board(target)
 		elif desktop_expanded or (mobile_layout and landscape):
 			_configure_fullscreen_board(target)
 		else:
 			_configure_classic_board()
-		if mobile_layout and show_pad:
-			if landscape:
-				var lx := -position.x*0.5
-				var rx := 256.0+(target.x-position.x-256.0)*0.5
-				for point in WIDE:
-					_mobile_pad_centers.append(Vector2(lx if point.x<0 else rx,point.y))
-			else:
-				var start := _portrait_origin.y+(240.0-FIELD.y)*_portrait_scale
-				var space := target.y-start
-				var utility := start+space*0.26
-				var action := start+space*0.72
-				var x_shift := (target.x-256.0)*0.5
-				_pad_size=clampf(space*0.36,29.0,36.0)
-				for i in PORTRAIT.size():
-					_mobile_pad_centers.append(Vector2(PORTRAIT[i].x+x_shift,action if i<6 else utility))
+		if mobile_layout:
+			_configure_mobile_pad(target,landscape)
+			_title_pad_preview.queue_redraw()
 		gate_material.set_shader_parameter("gate_extent",Vector2(target))
 		queue_redraw()
 		_sync_mobile_draw_layers(true)
@@ -344,9 +440,155 @@ func _layout() -> void:
 	if not _mobile_layers.is_empty():
 		_mobile_layout_signature=[window.size,screen,title.pad_mode]
 
+func _clear_virtual_touches() -> void:
+	_touch_repeat_at=0
+	touches.clear()
+	_mobile_move_fingers.clear()
+	pad_editor.cancel_drag()
+
+func _mobile_overlay_visible() -> bool:
+	return paused or (game.phase==Rules.Phase.LOST and game.ticks>=182) or game.phase==Rules.Phase.WON
+
+func _mobile_pause_card() -> Rect2:
+	# Center the pause dialog on the safe screen, not in the narrow field.
+	var viewport:=Vector2(get_window().content_scale_size)
+	var safe:=_mobile_safe_insets(get_window().content_scale_size)
+	var cx:=(safe.x+viewport.x-safe.z)*0.5-position.x
+	var board_x:=_board_to_local(Vector2(cx,0)).x
+	var scale_factor:=_portrait_scale if _portrait_play() else 1.0
+	var width:=minf(142.0,(viewport.x-safe.x-safe.z-16.0)/scale_factor)
+	var height:=width*float(UI.BOX.get_height())/float(UI.BOX.get_width())
+	return Rect2(board_x-width*0.5,120.0-height*0.5,width,height)
+
+func _mobile_overlay_rect(button: int) -> Rect2:
+	var card:=_mobile_pause_card()
+	var center:=card.get_center().x
+	if button==9:
+		# A separate, native-aspect menu button leaves the pause card uncluttered.
+		var w:=minf(132.0,card.size.x)
+		var h:=w*float(UI.MENU.get_height())/float(UI.MENU.get_width())
+		return Rect2(center-w*0.5,card.end.y+8.0,w,h)
+	var size:=28.0
+	var pitch:=minf(42.0,(card.size.x-36.0)/2.0)
+	# Pause has three actions; game over and victory use the same window
+	# with two symmetrically centered actions.
+	var slot:=float(button-7) if paused else float(button)-7.5
+	return Rect2(center+pitch*slot-size*0.5,card.position.y+card.size.y*0.49,size,size)
+
+func _mobile_hit(pt: Vector2) -> int:
+	if _mobile_overlay_visible():
+		var board_pt := _board_to_local(pt)
+		for i in ([6,7,8,9] if paused else [7,8]):
+			if _mobile_overlay_rect(i).grow(1.0).has_point(board_pt):
+				return i
+		return -1
+	if game.phase in [Rules.Phase.LOST,Rules.Phase.WON]:
+		return -1
+	return pad_editor.button_at(pt)
+
+func _sync_touch_horizontal() -> void:
+	var held := int(touches.values().has(1))-int(touches.values().has(0))
+	if held!=horizontal:
+		horizontal=held
+		repeat_ticks=0
+		_touch_repeat_at=Time.get_ticks_msec()+TOUCH_REPEAT_DELAY_MS if held!=0 else 0
+		if held!=0 and not paused and game.phase==Rules.Phase.FALLING:
+			game.move(Vector2i(held,0))
+
+# Touch repeats depend on monotonic wall time, not catch-up physics frames.
+# A delayed emulator frame cannot turn a quick click into two steps.
+func _touch_repeat_due(now: int) -> bool:
+	if _touch_repeat_at==0:
+		_touch_repeat_at=now+TOUCH_REPEAT_DELAY_MS
+		return false
+	if now<_touch_repeat_at:
+		return false
+	_touch_repeat_at=now+TOUCH_REPEAT_INTERVAL_MS
+	return true
+
+func _mobile_pad_input(event: InputEvent) -> bool:
+	# Godot can synthesize a touch from a mouse or a mouse from a touch.
+	# Process only the originating pointer event, in either direction.
+	if (event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton) and event.device==InputEvent.DEVICE_ID_EMULATION:
+		return true
+	var finger := -1
+	var pt: Vector2
+	var down := false
+	var drag := false
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		finger=event.index
+		pt=event.position-position
+		drag=event is InputEventScreenDrag
+		down=drag or event.pressed
+	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.device==InputEvent.DEVICE_ID_EMULATION:
+			return true
+		pt=event.position-position
+		down=event.pressed
+	else:
+		return false
+	var button := _mobile_hit(pt)
+	var prior: int=touches.get(finger,-1)
+	if not down:
+		touches.erase(finger)
+		_mobile_move_fingers.erase(finger)
+		if prior in [0,1]:
+			_sync_touch_horizontal()
+		# Destructive and utility actions require a clean press and release.
+		if prior==button and button>=5:
+			match button:
+				5:
+					if not paused and game.phase==Rules.Phase.FALLING:
+						game.drop()
+				6:
+					if game.phase not in [Rules.Phase.LOST,Rules.Phase.WON]:
+						_clear_virtual_touches()
+						horizontal=0
+						repeat_ticks=0
+						paused=not paused
+				7: restart()
+				8: _request_exit()
+				9:
+					if paused:
+						_clear_virtual_touches()
+						horizontal=0
+						repeat_ticks=0
+						pad_editor.open()
+						queue_redraw()
+						_sync_mobile_draw_layers(true)
+		return true
+	if drag:
+		if not _mobile_move_fingers.has(finger):
+			if prior!=button:
+				touches.erase(finger)
+			return true
+		# A movement finger can slide between directions but never rotate,
+		# drop, pause or restart, even when it crosses those hit areas.
+		button=button if button in [0,1,2] else -1
+		if prior!=button:
+			if button<0:
+				touches.erase(finger)
+			else:
+				touches[finger]=button
+			if prior in [0,1] or button in [0,1]:
+				_sync_touch_horizontal()
+		return true
+	if button<0 or prior==button:
+		return true
+	touches[finger]=button
+	if button in [0,1,2]:
+		_mobile_move_fingers[finger]=true
+		if button!=2:
+			_sync_touch_horizontal()
+	elif button in [3,4] and not paused and game.phase==Rules.Phase.FALLING:
+		game.rotate(-1 if button==3 else 1)
+	return true
+
 func _pad_input(event: InputEvent) -> bool:
 	if not using_pad:
 		return false
+	if mobile_layout:
+		return _mobile_pad_input(event)
 	var finger := -1
 	var pt: Vector2
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
@@ -401,10 +643,13 @@ func _draw_pad(canvas: CanvasItem=null) -> void:
 	var target:CanvasItem=canvas if canvas!=null else self
 	if not using_pad:
 		return
+	if mobile_layout and (paused or game.phase in [Rules.Phase.LOST,Rules.Phase.WON]):
+		return
 	var centers := pad_centers()
 	for i in centers.size():
 		var pressed := touches.values().has(i)
-		var size := Vector2.ONE*(_pad_size*0.89 if pressed else _pad_size)
+		var base_size := _pad_button_size(i)
+		var size := Vector2.ONE*(base_size*0.89 if pressed else base_size)
 		target.draw_texture_rect_region(PAD,Rect2(centers[i]-size/2,size),Rect2(i*216,0,216,216),UI.ICE if pressed else Color.WHITE)
 
 var _windowed_size := Vector2i.ZERO
@@ -438,7 +683,7 @@ func _restore_windowed() -> void:
 
 func _apply_preferences() -> void:
 	_apply_window_mode()
-	_music.volume_linear = 0.63*title.music_gain/100.0
+	_music.volume_linear = _music_gain()
 	for voice in _voices:
 		voice.volume_linear = title.fx_gain/100.0
 	_save_progress()
@@ -468,7 +713,7 @@ func _transition(back: bool, assisted_resume := false) -> void:
 		return
 	switching = true
 	_stop_haptic()
-	touches.clear()
+	_clear_virtual_touches()
 	gate_material.set_shader_parameter("returning",back)
 	gate_material.set_shader_parameter("vertical_retry",not back and screen==Screen.PLAY)
 	_gate_phase(0)
@@ -503,6 +748,9 @@ func _profile_path() -> String:
 
 
 func _ready() -> void:
+	if not mobile_layout and not OS.has_feature("web") and DisplayServer.get_name()!="headless":
+		# Native desktop cursor: tilted triangular-cut diamond, exact tip hotspot.
+		Input.set_custom_mouse_cursor(preload("res://assets/branding/jewel-cursor.svg").get_image(),Input.CURSOR_ARROW,Vector2(4,3))
 	Input.joy_connection_changed.connect(_joy_connection_changed)
 	if DisplayServer.get_name()!="headless":
 		get_window().focus_exited.connect(_window_focus_changed.bind(false))
@@ -523,6 +771,8 @@ func _ready() -> void:
 	title.music_gain=clampi(int(settings.get_value("audio","music",80)),0,100)
 	title.fx_gain=clampi(int(settings.get_value("audio","effects",80)),0,100)
 	title.pad_mode=clampi(int(settings.get_value("display","pad",0)),0,2)
+	title.background_mode=clampi(int(settings.get_value("display","background",0)),0,3)
+	pad_editor.load_profiles(settings.get_value("touch_layout","profiles",{}))
 	title.fullscreen=not mobile_layout and bool(settings.get_value("display","fullscreen",false))
 	title.preferences.connect(_apply_preferences)
 	get_window().title="宝石方块重制版 Magic Jewelry"
@@ -532,9 +782,15 @@ func _ready() -> void:
 	title.chosen.connect(_choose)
 	title.locale_changed.connect(_change_language)
 	title.mute_changed.connect(_toggle_sound)
+	title.pad_layout_requested.connect(_open_title_pad_editor)
 	title.muted = muted
 	_update_records()
 	add_child(title)
+	_title_pad_preview.name="TitlePadPreview"
+	_title_pad_preview.z_index=30
+	_title_pad_preview.hide()
+	_title_pad_preview.draw.connect(_draw_title_pad_preview)
+	add_child(_title_pad_preview)
 	_setup_mobile_backdrop()
 	_setup_gate()
 	_setup_continue_logo()
@@ -544,6 +800,8 @@ func _ready() -> void:
 	_music_out.volume_linear=0.0
 	for i in range(4):
 		var player := AudioStreamPlayer.new()
+		if OS.has_feature("web"):
+			player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		player.volume_linear=title.fx_gain/100.0
 		add_child(player)
 		_voices.append(player)
@@ -567,6 +825,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if not OS.has_feature("mobile") and not OS.has_feature("web") and DisplayServer.get_name()!="headless":
+		Input.set_custom_mouse_cursor(null,Input.CURSOR_ARROW)
 	_stop_haptic()
 	_stop_music(true)
 	for voice in _voices:
@@ -615,7 +875,7 @@ func _effect(cue: StringName) -> void:
 
 
 func _music_gain() -> float:
-	return 0.63*title.music_gain/100.0
+	return title.music_output_gain()
 
 func _apply_audio_pause() -> void:
 	var halted := paused or _backgrounded
@@ -718,10 +978,12 @@ func _save_progress() -> void:
 	settings.set_value("records", "endless", records[1])
 	settings.set_value("audio", "muted", muted)
 	settings.set_value("display","pad",title.pad_mode)
+	settings.set_value("display","background",title.background_mode)
 	settings.set_value("display","fullscreen",title.fullscreen)
 	settings.set_value("audio","music",title.music_gain)
 	settings.set_value("audio","effects",title.fx_gain)
 	settings.set_value("display","locale",ui.language)
+	settings.set_value("touch_layout","profiles",pad_editor.saved)
 	var result := settings.save(_profile_path())
 	if result != OK:
 		push_warning("Magic Jewelry could not save progress: %s" % error_string(result))
@@ -751,7 +1013,7 @@ func _refresh_background_state() -> void:
 		_continue_enter_down=false
 		if _continue_pending:
 			_continue_released=true
-		touches.clear()
+		_clear_virtual_touches()
 		if screen==Screen.PLAY and game.phase in [Rules.Phase.FALLING,Rules.Phase.CLEARING,Rules.Phase.REWARD]:
 			paused=true
 	if is_node_ready():
@@ -827,7 +1089,7 @@ func _show_hidden_continue(source: ContinueSource) -> void:
 	_continue_released=false
 	_continue_back_pending=false
 	_stop_haptic()
-	touches.clear()
+	_clear_virtual_touches()
 	horizontal=0
 	repeat_ticks=0
 	paused=true
@@ -857,8 +1119,11 @@ func _resume_hidden_continue() -> void:
 	_stop_haptic()
 	meteor.reset()
 	_score_impact_ticks=0
+	_chain_display_best=game.best_chain
+	_chain_impact_ticks=0
+	_magic_blink_ticks=0
 	stage_banner=0
-	touches.clear()
+	_clear_virtual_touches()
 	horizontal=0
 	repeat_ticks=0
 	paused=_backgrounded
@@ -900,9 +1165,14 @@ func restart() -> void:
 		_transition(false)
 
 func _reset_round() -> void:
+	if pad_editor.active:
+		pad_editor.finish(false)
 	_stop_haptic()
 	_score_impact_ticks=0
-	touches.clear()
+	_chain_display_best=0
+	_chain_impact_ticks=0
+	_magic_blink_ticks=0
+	_clear_virtual_touches()
 	title.reset_view()
 	title.hide()
 	meteor.reset()
@@ -931,7 +1201,7 @@ func _request_exit() -> void:
 	if paused or game.phase in [Rules.Phase.LOST, Rules.Phase.WON]:
 		_show_menu()
 	else:
-		touches.clear()
+		_clear_virtual_touches()
 		horizontal = 0
 		repeat_ticks = 0
 		paused = true
@@ -942,8 +1212,13 @@ func _show_menu() -> void:
 	_transition(true)
 
 func _return_home() -> void:
+	if pad_editor.active:
+		pad_editor.finish(false)
 	_stop_haptic()
 	_score_impact_ticks=0
+	_chain_display_best=0
+	_chain_impact_ticks=0
+	_magic_blink_ticks=0
 	meteor.reset()
 	_save_progress()
 	_clear_continue_screen()
@@ -1105,8 +1380,45 @@ func _handle_joypad(event: InputEvent) -> bool:
 		_joy_key(KEY_UP if after.y<0 else KEY_DOWN)
 	return true
 
+func _open_title_pad_editor() -> void:
+	if not mobile_layout or screen!=Screen.MENU or switching:
+		return
+	_clear_virtual_touches()
+	_layout()
+	pad_editor.open()
+	_title_pad_preview.visible=pad_editor.active
+	_title_pad_preview.queue_redraw()
+
+func _draw_title_pad_preview() -> void:
+	if not pad_editor.active or screen!=Screen.MENU:
+		return
+	var target:=_title_pad_preview
+	target.draw_set_transform(Vector2.ZERO)
+	target.draw_rect(Rect2(-position,Vector2(get_window().content_scale_size)),Color("17102b"))
+	_board_draw_transform(target)
+	var field:=Rect2(FIELD,Vector2(Rules.WIDTH,Rules.HEIGHT)*CELL)
+	target.draw_rect(field.grow(5.0),Color("9d4b84"))
+	target.draw_rect(field.grow(3.0),UI.GOLD,false,1.0,true)
+	target.draw_rect(field,Color("08060e"))
+	for row in range(1,Rules.HEIGHT):
+		var y:=field.position.y+row*CELL
+		target.draw_line(Vector2(field.position.x,y),Vector2(field.end.x,y),Color("39283f"),0.6,true)
+	pad_editor.draw(target,ui.language,get_window().content_scale_size)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _backgrounded:
+		return
+	if pad_editor.active:
+		var command := pad_editor.input_event(event)
+		if command in ["save","cancel"]:
+			pad_editor.finish(command=="save")
+			_title_pad_preview.hide()
+			_clear_virtual_touches()
+			if command=="save":
+				_save_progress()
+		queue_redraw()
+		_title_pad_preview.queue_redraw()
+		_sync_mobile_draw_layers()
 		return
 	if _handle_joypad(event):
 		return
@@ -1168,13 +1480,15 @@ func _physics_process(_delta: float) -> void:
 	if switching or _continue_pending:
 		return
 	clock += 1
-	var state:=[screen,game.speed_index,paused,_backgrounded,wide]
+	var state:=[screen,game.speed_index,paused,_backgrounded,wide,title.background_mode]
 	if _mobile_layers.is_empty() or _mobile_harbor_signature!=state:
 		_mobile_harbor_signature=state
 		_sync_harbor()
-	if screen == Screen.PLAY and not paused and not _backgrounded:
-		meteor.advance()
+	if screen == Screen.PLAY and not _backgrounded:
+		# Ambient animals remain alive during a manual pause. Score effects do not.
 		sky.advance_landmarks(_delta)
+		if not paused:
+			meteor.advance()
 	if _mobile_layers.is_empty():
 		queue_redraw()
 	if screen != Screen.PLAY or paused or _backgrounded:
@@ -1187,14 +1501,29 @@ func _physics_process(_delta: float) -> void:
 		repeat_ticks = 0
 	else:
 		repeat_ticks += 1
-		if repeat_ticks%8 == 0:
+		var touch_repeat := mobile_layout and (touches.values().has(0) or touches.values().has(1))
+		var fire := _touch_repeat_due(Time.get_ticks_msec()) if touch_repeat else repeat_ticks%8==0
+		if fire:
 			game.move(Vector2i(held, 0))
 	horizontal = held
 	_score_impact_ticks=maxi(0,_score_impact_ticks-1)
+	_chain_impact_ticks=maxi(0,_chain_impact_ticks-1)
+	# The rule engine records a best immediately; the HUD joins it on the same
+	# credit tick as the score. Check the tick, even if the score wraps to itself.
+	var merge_chain:=game.phase==Rules.Phase.CLEARING and game.ticks==Rules.CLEAR_TICKS-2
+	var was_magic:=game.phase==Rules.Phase.FALLING and game.active.has(Rules.MAGIC)
 	var before_score: int=game.score
 	game.step(Input.is_key_pressed(KEY_DOWN) or touches.values().has(2) or joy.y>0)
+	if game.phase==Rules.Phase.FALLING and game.active.has(Rules.MAGIC):
+		_magic_blink_ticks=(_magic_blink_ticks+1)%16 if was_magic else 0
+	else:
+		_magic_blink_ticks=0
 	if game.score!=before_score:
 		_score_impact_ticks=SCORE_IMPACT_TICKS
+	if merge_chain and game.best_chain>_chain_display_best:
+		_chain_display_best=game.best_chain
+		if game.chain>1:
+			_chain_impact_ticks=CHAIN_IMPACT_TICKS
 	if not _continued_run and game.score > records[0 if game.expedition else 1]:
 		_save_progress()
 	_sync_mobile_draw_layers()
@@ -1211,7 +1540,7 @@ func _sync_harbor(immediate := false) -> void:
 	elif sky.palette!=theme_index:
 		sky.blend_palette(theme_index)
 	# Use exactly the same selection as _sync_music(), even when audio is muted.
-	sky.sync_landmark(game.track_index() if playing else 0,immediate)
+	sky.sync_landmark(game.track_index() if playing else 0,immediate,title.background_mode-1 if playing else -1)
 	sky.pause_palette(paused or _backgrounded)
 	var show_hud := playing and not _portrait_play()
 	if sky.labels.visible!=show_hud or sky.paint.get_shader_parameter("with_board")!=playing:
@@ -1227,7 +1556,7 @@ func _portrait_panel(tex: Texture2D, x: float, y: float, w: float, canvas: Canva
 func _score_destination() -> Vector2:
 	if _portrait_play():
 		var panel_h := 80.0*UI.CHAIN.get_height()/float(UI.CHAIN.get_width())
-		return Vector2(5.0+(_portrait_width-10.0)/6.0,4.0+panel_h*0.70)
+		return Vector2(5.0+(_portrait_width-10.0)/6.0,_portrait_top+4.0+panel_h*0.70)
 	return Vector2(223.0,24.0)
 
 func _score_origin() -> Vector2:
@@ -1296,7 +1625,7 @@ func _score_glyphs(at: Vector2, text: String, h: float, color: Color, alpha: flo
 
 func _draw_score_flight(canvas: CanvasItem=null) -> void:
 	var drawer:CanvasItem=canvas if canvas!=null else self
-	if game.phase!=Rules.Phase.CLEARING or game.pending_score<=0:
+	if game.phase!=Rules.Phase.CLEARING or game.ticks>=Rules.CLEAR_TICKS-1:
 		return
 	var target := _score_destination()
 	var tick := float(game.ticks)
@@ -1304,6 +1633,10 @@ func _draw_score_flight(canvas: CanvasItem=null) -> void:
 	var color := Color("ffd16b") if game.chain<=1 else (Color("80ecff") if game.chain==2 else Color("ff91db"))
 	var rise := smoothstep(0.0,16.0,tick)
 	var start := _score_lift_target(origin)
+	if game.chain>1:
+		_draw_chain_flight(drawer,start)
+	if game.pending_score<=0:
+		return
 	var at := origin.lerp(start,rise)
 	var flight := clampf((tick-SCORE_LIFT_END)/(float(Rules.CLEAR_TICKS-1)-SCORE_LIFT_END),0.0,1.0)
 	var travel := flight*flight*(3.0-2.0*flight)
@@ -1318,10 +1651,128 @@ func _draw_score_flight(canvas: CanvasItem=null) -> void:
 			ui.digits(drawer,text,echo_at.x,echo_at.y,12.0*factor,Color(color.r,color.g,color.b,0.10*(1.0-flight)))
 	var opacity := lerpf(0.30,0.78,smoothstep(0.0,10.0,tick))*lerpf(1.0,0.49,smoothstep(0.70,1.0,flight))
 	_score_glyphs(at,text,13.0*factor,color,opacity,drawer)
-	if game.chain>1 and flight<0.72:
-		var chain_alpha := 0.65*(1.0-smoothstep(0.55,0.72,flight))
-		var chain_text := "%s%d" % [char(215),game.chain]
-		ui.digits(drawer,chain_text,at.x,at.y-12.0*factor,9.5*factor,Color(color.r,color.g,color.b,chain_alpha))
+
+func _chain_destination() -> Vector2:
+	if _portrait_play():
+		var z:=_portrait_hud_scale
+		return Vector2(_portrait_width-5.0-73.0*z*0.5,_portrait_origin.y-7.0*_portrait_scale+32.0*z)
+	return Vector2(26,89)
+
+
+func _chain_panel_value() -> int:
+	# Non-clearing boards (including hidden continue) always reflect the rules.
+	return _chain_display_best if game.phase==Rules.Phase.CLEARING else game.best_chain
+
+
+func _chain_is_record() -> bool:
+	return game.chain>1 and game.chain==game.best_chain and game.best_chain>_chain_display_best
+
+
+func _chain_color(n: int) -> Color:
+	if n>=8: return Color("fff1b0")
+	if n>=5: return Color("ff9de0")
+	if n>=3: return Color("c2a6ff")
+	return Color("84efff")
+
+
+func _chain_power(n: int) -> float:
+	return clampf(float(n-2)/7.0,0.0,1.0)
+
+
+func _chain_field_rect() -> Rect2:
+	var z:=_portrait_scale if _portrait_play() else 1.0
+	return Rect2(_portrait_origin if _portrait_play() else FIELD,Vector2(Rules.WIDTH,Rules.HEIGHT)*CELL*z)
+
+
+func _chain_glyph_height(n: int) -> float:
+	var field:=_chain_field_rect()
+	var glyphs:=float(str(n).length()+1)
+	# Cap extreme chains and narrow landscape/portrait layouts to the field.
+	return minf((16.0+_chain_power(n)*12.0),field.size.x*0.66/(glyphs*.54+.15))
+
+
+func _chain_lift_spot(score_at: Vector2, h: float) -> Vector2:
+	var field:=_chain_field_rect()
+	var half_w:=maxf(15.0,h*(float(str(game.chain).length()+1)*.27+.1))+2.0
+	var top:=field.position.y+h*.7+12.0
+	var bottom:=field.end.y-h*.6-4.0
+	var above:=score_at.y-h*.62-13.0
+	var below:=score_at.y+h*.62+14.0
+	var y:=above if above>=top else below
+	return Vector2(clampf(score_at.x,field.position.x+half_w,field.end.x-half_w),clampf(y,top,bottom))
+
+
+func _chain_star(canvas: CanvasItem, at: Vector2, r: float, ink: Color) -> void:
+	if r<=0.01 or ink.a<=0.01: return
+	canvas.draw_colored_polygon(PackedVector2Array([at+Vector2(0,-r),at+Vector2(r*.21,-r*.21),at+Vector2(r,0),at+Vector2(r*.21,r*.21),at+Vector2(0,r),at+Vector2(-r*.21,r*.21),at+Vector2(-r,0),at+Vector2(-r*.21,-r*.21)]),ink)
+
+
+func _chain_glyphs(canvas: CanvasItem, at: Vector2, n: int, h: float, alpha: float, color: Color, power: float) -> void:
+	var txt:="%s%d"%[char(215),n]
+	for offset in [Vector2(-.7,0),Vector2(.7,0),Vector2(0,-.7),Vector2(0,.7)]:
+		ui.digits(canvas,txt,at.x+offset.x,at.y+offset.y,h,Color(color.r,color.g,color.b,alpha*(.12+power*.09)))
+	if n>=5:
+		ui.digits(canvas,txt,at.x+1.2,at.y+1.3,h,Color(1,.32,.63,alpha*.19*power))
+	var core:=color.lerp(Color.WHITE,.45)
+	core.a=alpha
+	ui.digits(canvas,txt,at.x,at.y,h,core)
+
+
+func _draw_chain_flight(canvas: CanvasItem, score_at: Vector2) -> void:
+	var n:=game.chain
+	if n<2 or game.phase!=Rules.Phase.CLEARING or game.ticks>=Rules.CLEAR_TICKS-1:
+		return
+	var color:=_chain_color(n)
+	var power:=_chain_power(n)
+	var base:=_chain_glyph_height(n)
+	var t:=float(game.ticks)/60.0
+	var arrival:=float(Rules.CLEAR_TICKS-1)/60.0
+	var reveal:=smoothstep(0.0,.13,t)
+	var bump:=1.0+(.10+power*.16)*sin(PI*clampf(t/.30,0.0,1.0))
+	var lift:=_chain_lift_spot(score_at,base)
+	var at:=lift+Vector2(0,7.0*(1.0-smoothstep(0.0,.28,t)))
+	var alpha:=reveal*(.78+power*.18)
+	var h:=base*(.70+.30*reveal)*bump
+	var record:=_chain_is_record()
+	var travel:=smoothstep(.68,arrival,t)
+	if record and t>.68:
+		var dest:=_chain_destination()
+		at=_score_path(lift,dest,travel)
+		h=lerpf(base,13.5*_portrait_hud_scale if _portrait_play() else 10.5,travel)
+		alpha*=1.0-smoothstep(arrival-.16,arrival,t)
+		if travel>.02 and travel<.95:
+			var echo:=_score_path(lift,dest,maxf(0,travel-.07))
+			_chain_glyphs(canvas,echo,n,h,.11*(1.0-travel),color,power)
+	elif not record:
+		at+=Vector2(0,-9)*smoothstep(.70,1.17,t)
+		alpha*=1.0-smoothstep(.76,1.20,t)
+	if alpha<=.015: return
+	_chain_glyphs(canvas,at,n,h,alpha,color,power)
+	# Uses the existing ten-language atlas (not a hard-coded Chinese label).
+	var label:=color
+	label.a=alpha*(1.0-smoothstep(.48,.68,t))
+	if label.a>.01:
+		ui.word(canvas,"chain",at.x,at.y-h*.57-4.0,label,1.0+power*.20)
+	if n>=5 and t<.70:
+		var shine:=sin(PI*clampf((t-.07)/.63,0.0,1.0))*alpha
+		var r:=1.2+power*1.5
+		for i in range(2 if n<8 else 4):
+			var a:=float(i)*TAU/4.0+.58
+			var p:=at+Vector2(cos(a)*(h*.87+3+3*t),sin(a)*(h*.55+2+2*t))
+			_chain_star(canvas,p,r*shine,Color(1,.92,.65,shine*.82))
+
+
+func _draw_chain_panel_number(canvas: CanvasItem, at:Vector2, base: float) -> void:
+	var n:=_chain_panel_value()
+	var elapsed:=1.0-float(_chain_impact_ticks)/CHAIN_IMPACT_TICKS
+	var pulse:=sin(PI*clampf(elapsed*1.7,0,1))*(1.0-elapsed) if _chain_impact_ticks>0 else 0.0
+	var h:=base*(1.0+.24*pulse)
+	ui.digits(canvas,"%s%d"%[char(215),n],at.x,at.y,h)
+	if pulse>.01:
+		var color:=_chain_color(n)
+		for side in [-1.0,1.0]:
+			_chain_star(canvas,at+Vector2(side*(base*(.94+elapsed*.35)),0),base*.28*pulse,Color(color.r,color.g,color.b,pulse*.94))
+
 
 func _prompt_keys() -> PackedStringArray:
 	if _last_gamepad:
@@ -1351,6 +1802,7 @@ func _draw_portrait_hud(level: int, canvas: CanvasItem=null) -> void:
 		var mid := 4.0+top_h*0.5
 		target.draw_line(Vector2(x,12.0),Vector2(x,top_h-4.0),Color("c89a55"),0.48,true)
 		target.draw_colored_polygon(PackedVector2Array([Vector2(x,mid-1.3),Vector2(x+1.3,mid),Vector2(x,mid+1.3),Vector2(x-1.3,mid)]),Color("ffe7aa"))
+	target.draw_set_transform(Vector2.ZERO)
 	# Center the smaller combo panel on the best-score panel; preview stays right-aligned.
 	var right_edge := _portrait_width-5.0
 	var top := _portrait_origin.y-7.0*_portrait_scale
@@ -1359,7 +1811,7 @@ func _draw_portrait_hud(level: int, canvas: CanvasItem=null) -> void:
 	var chain_center := right_edge-card_w*0.5
 	var chain_h := _portrait_panel(UI.CHAIN,chain_center-chain_w*0.5,top,chain_w,target)
 	ui.word(target,"chain",chain_center,top+11.0*z,UI.ICE,1.0*z)
-	ui.digits(target,"×%d" % game.best_chain,chain_center,top+32.0*z,13.5*z)
+	_draw_chain_panel_number(target,Vector2(chain_center,top+32.0*z),13.5*z)
 	var best_y := top+chain_h+4.0*z
 	var best_center := right_edge-card_w*0.5
 	var card_h := _portrait_panel(UI.CHAIN,right_edge-card_w,best_y,card_w,target)
@@ -1374,6 +1826,26 @@ func _draw_portrait_hud(level: int, canvas: CanvasItem=null) -> void:
 	ui.word(target,"next",next_center,next_y+9.0*preview_scale,UI.ICE,preview_scale)
 	for i in game.upcoming.size():
 		_jewel(Vector2(next_center-7.0*preview_scale,next_y+(16.0+17.0*i)*preview_scale),game.upcoming[i],false,14.0*preview_scale,target)
+
+func _magic_reward_pulse() -> float:
+	# Eight logical ticks to the low point, eight to the high point.
+	# Only the active reward trio uses the approved smooth luminance effect.
+	return .5+.5*cos(TAU*float(_magic_blink_ticks)/16.0)
+
+
+func _draw_reward_magic(canvas: CanvasItem, at: Vector2, i: int, size: float=CELL) -> void:
+	var pulse:=_magic_reward_pulse()
+	var shine:=smoothstep(.58,1.0,pulse)
+	var tex:Texture2D=MAGIC_FRAMES[sky.palette*2]
+	if shine>.01:
+		for offset in [Vector2(-.7,0),Vector2(.7,0),Vector2(0,-.7),Vector2(0,.7)]:
+			canvas.draw_texture_rect(tex,Rect2(at+offset,Vector2.ONE*size),false,Color(.62,1,.92,.10*shine))
+	canvas.draw_texture_rect(tex,Rect2(at,Vector2.ONE*size),false,Color(1,1,1,lerpf(.26,1.0,pulse)))
+	if shine>.01:
+		_chain_star(canvas,at+Vector2(size*.76,size*.20),size*.125*shine,Color(.92,1,.83,.96*shine))
+		if i==1:
+			_chain_star(canvas,at+Vector2(size*.20,size*.72),size*.072*shine,Color(1,.94,.72,.8*shine))
+
 
 func _draw_board_pieces(target: CanvasItem) -> void:
 	_board_draw_transform(target)
@@ -1390,13 +1862,17 @@ func _draw_board_pieces(target: CanvasItem) -> void:
 			if landing+i > game.origin.y+2:
 				var at := FIELD+Vector2(game.origin.x,landing+i)*CELL
 				target.draw_texture_rect(_texture(game.active[i]),Rect2(at,Vector2.ONE*CELL),false,Color(1,1,1,0.24))
-			_jewel(FIELD+Vector2(game.origin.x,game.origin.y+i)*CELL,game.active[i],false,CELL,target)
+			var real_pos:=FIELD+Vector2(game.origin.x,game.origin.y+i)*CELL
+			if game.active[i]==Rules.MAGIC:
+				_draw_reward_magic(target,real_pos,i,CELL)
+			else:
+				_jewel(real_pos,game.active[i],false,CELL,target)
 
 func _draw_hud_layer(target: CanvasItem) -> void:
 	var level:=game.stage%1000
 	_board_draw_transform(target)
 	if _portrait_play():
-		target.draw_set_transform(Vector2.ZERO)
+		target.draw_set_transform(Vector2(0.0, _portrait_top))
 		_draw_portrait_hud(level,target)
 		_board_draw_transform(target)
 	else:
@@ -1411,7 +1887,7 @@ func _draw_hud_layer(target: CanvasItem) -> void:
 			_jewel(Vector2(9.5,15+i*13),game.upcoming[i],false,12,target)
 		ui.sprite(target,UI.CHAIN,8,71,36,26)
 		ui.word(target,"chain",26,78,UI.ICE)
-		ui.digits(target,"×%d" % game.best_chain,26,89,10.5)
+		_draw_chain_panel_number(target,Vector2(26,89),10.5)
 		ui.sprite(target,UI.CHAIN,6,98,40,24)
 		ui.word(target,"best",26,105,UI.ICE,0.74)
 		ui.digits(target,"%08d" % records[0 if game.expedition else 1],26,115,7)
@@ -1424,31 +1900,47 @@ func _draw_hud_layer(target: CanvasItem) -> void:
 			ui.word(target,"advance",107,4.6,UI.ICE)
 		else:
 			ui.word(target,"quest" if game.expedition else "classic",107,4.6,UI.GOLD,0.70)
-	elif game.phase==Rules.Phase.CLEARING and game.chain>1 and game.entrance.count(0)==12:
-		ui.word(target,"chain",100,4.6,UI.ICE,0.95)
-		ui.digits(target,"×%d" % game.chain,120,4.6,8)
 
 func _draw_overlay_layer(target: CanvasItem) -> void:
+	if pad_editor.active:
+		pad_editor.draw(target,ui.language,get_window().content_scale_size)
+		return
 	_board_draw_transform(target)
 	if paused or (game.phase == Rules.Phase.LOST and game.ticks>=182) or game.phase == Rules.Phase.WON:
-		ui.sprite(target,UI.BOX,56,89,102,62)
-		ui.word(target,"pause" if paused else ("won" if game.phase==Rules.Phase.WON else "over"),107,106,UI.GOLD)
+		var edit_available := mobile_layout and using_pad and paused
+		var heading:="pause" if paused else ("won" if game.phase==Rules.Phase.WON else "over")
+		var card:=_mobile_pause_card() if mobile_layout else Rect2(56,89,102,62)
+		target.draw_texture_rect(UI.BOX,card,false)
+		ui.word(target,heading,card.get_center().x,card.position.y+card.size.y*0.26 if mobile_layout else 106.0,UI.GOLD)
 		var prompts := _prompt_keys()
 		if prompts.is_empty():
-			for i in [6 if paused else 7,8]:
-				target.draw_texture_rect_region(PAD,Rect2(114 if i==8 else 76,116,24,24),Rect2(i*216,0,216,216))
+			if mobile_layout:
+				for i in ([6,7,8] if paused else [7,8]):
+					var rect := _mobile_overlay_rect(i)
+					target.draw_texture_rect_region(PAD,rect,Rect2(i*216,0,216,216),UI.ICE if touches.values().has(i) else Color.WHITE)
+			else:
+				for i in [6 if paused else 7,8]:
+					target.draw_texture_rect_region(PAD,Rect2(114 if i==8 else 76,116,24,24),Rect2(i*216,0,216,216))
 		else:
-			ui.word(target,prompts[0],107,122,UI.ICE)
-			ui.word(target,prompts[1],107,135,Color.WHITE)
+			ui.word(target,prompts[0],card.get_center().x,card.position.y+card.size.y*0.56 if mobile_layout else 122.0,UI.ICE)
+			ui.word(target,prompts[1],card.get_center().x,card.position.y+card.size.y*0.74 if mobile_layout else 135.0,Color.WHITE)
+		if edit_available:
+			var edit_rect:=_mobile_overlay_rect(9)
+			target.draw_texture_rect(UI.FOCUS if touches.values().has(9) else UI.MENU,edit_rect,false)
+			PadLabels.draw_text(target,ui.language,PadLabels.EDIT,edit_rect.get_center(),edit_rect.size.x-10,12)
 
 func _draw() -> void:
 	if screen!=Screen.PLAY or _continue_pending or not _mobile_layers.is_empty():
 		return
-	_draw_pad(self)
+	if not mobile_layout:
+		_draw_pad(self)
 	_draw_board_pieces(self)
 	_draw_hud_layer(self)
 	draw_set_transform(Vector2.ZERO)
 	_draw_score_flight(self)
+	if mobile_layout:
+		draw_set_transform(Vector2.ZERO)
+		_draw_pad(self)
 	_draw_overlay_layer(self)
 
 

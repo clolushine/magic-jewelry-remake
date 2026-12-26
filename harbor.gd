@@ -172,6 +172,34 @@ func configure_view(canvas: Vector2, offset: Vector2, world_scale: float) -> voi
 	paint.set_shader_parameter("world_offset",offset)
 	paint.set_shader_parameter("world_scale",world_scale)
 
+# The portrait Great Wall is a single bottom/right aligned crop, never
+# a mirrored/repeated continuation. Uniformly enlarge only if necessary
+# to keep the high perch above the pause/control lane.
+func configure_china_portrait(canvas: Vector2, world_scale: float, perch_limit: float, avoid_controls: bool=true) -> void:
+	var ratio:=1295.0/1215.0
+	var foot_fraction:=562.0/1215.0
+	var art_height:=maxf(240.0*world_scale,canvas.x/ratio)
+	if avoid_controls:
+		art_height=maxf(art_height,(canvas.y-perch_limit)/(1.0-foot_fraction))
+	var art_width:=art_height*ratio
+	var art:=Rect2(canvas-Vector2(art_width,art_height),Vector2(art_width,art_height))
+	paint.set_shader_parameter("china_portrait_rect",Vector4(art.position.x,art.position.y,art.size.x,art.size.y))
+	meteor.china_portrait_rect=art
+
+# Paris keeps the entire tower and promenade in one uniformly scaled art
+# layer. Raise the shoreline only as far as needed to clear the controls;
+# the shader extends only the actual water, not the landmark.
+func configure_paris_portrait(canvas: Vector2, world_scale: float, shore_limit: float, avoid_controls: bool=true) -> void:
+	var ratio:=1312.0/1199.0
+	var art_height:=maxf(240.0*world_scale,canvas.x/ratio)
+	var art_width:=art_height*ratio
+	var top:=canvas.y-art_height
+	if avoid_controls:
+		top=minf(top,shore_limit-art_height*(1039.0/1199.0))
+	var art:=Rect2(canvas.x-art_width,top,art_width,art_height)
+	paint.set_shader_parameter("paris_portrait_rect",Vector4(art.position.x,art.position.y,art.size.x,art.size.y))
+	meteor.paris_portrait_rect=art
+
 func _process(delta:float) -> void:
 	if _mobile_world==null or not is_visible_in_tree():
 		return
@@ -218,8 +246,8 @@ func _set_landmark_weights(weights: Vector3) -> void:
 	paint.set_shader_parameter("landmark_weights",weights)
 
 
-func sync_landmark(slot: int, immediate := false) -> void:
-	var wanted := landmark_for_track(slot)
+func sync_landmark(slot: int, immediate := false, fixed_landmark: int=-1) -> void:
+	var wanted := clampi(fixed_landmark,0,2) if fixed_landmark>=0 else landmark_for_track(slot)
 	if not immediate and wanted==landmark:
 		return
 	if _landmark_fade and _landmark_fade.is_valid():
