@@ -1,0 +1,65 @@
+name: iOS personal device build
+on:
+  push:
+    branches: [ios-selfsign-test]
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official Godot editor and iOS template
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          curl -fL --retry 3 "$base/Godot_v${GODOT_VERSION}-stable_macos.universal.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/editor"
+          curl -fL --retry 3 "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          template_dir="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$template_dir"
+          unzip -jo "$RUNNER_TEMP/templates.tpz" templates/ios.zip templates/version.txt -d "$template_dir"
+          godot="$RUNNER_TEMP/editor/Godot.app/Contents/MacOS/Godot"
+          chmod +x "$godot"
+          "$godot" --version
+      - name: Import project and export Xcode project
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot="$RUNNER_TEMP/editor/Godot.app/Contents/MacOS/Godot"
+          "$godot" --headless --path "$GITHUB_WORKSPACE" --editor --import
+          mkdir -p "$RUNNER_TEMP/ios"
+          "$godot" --headless --path "$GITHUB_WORKSPACE" --export-release "iOS Personal Test" "$RUNNER_TEMP/ios/MagicJewelry.ipa"
+          test -d "$RUNNER_TEMP/ios/MagicJewelry.xcodeproj"
+      - name: Build for real arm64 iPhone without signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ios"
+          xcodebuild -list -project MagicJewelry.xcodeproj
+          xcodebuild -project MagicJewelry.xcodeproj -scheme MagicJewelry -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/derived" ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" build
+          app="$(find "$RUNNER_TEMP/derived/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -type d -print -quit)"
+          test -n "$app"
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+          file "$app/$exe"
+          lipo -archs "$app/$exe" | grep -w arm64
+          test -n "$(find "$app" -name '*.pck' -type f -print -quit)"
+          mkdir -p "$RUNNER_TEMP/package/Payload" "$RUNNER_TEMP/out"
+          ditto "$app" "$RUNNER_TEMP/package/Payload/MagicJewelry.app"
+          cd "$RUNNER_TEMP/package"
+          ditto -c -k --keepParent Payload "$RUNNER_TEMP/out/Magic-Jewelry-v1.2.0-iOS-arm64-unsigned.ipa"
+          cd "$RUNNER_TEMP/out"
+          unzip -t Magic-Jewelry-v1.2.0-iOS-arm64-unsigned.ipa
+          shasum -a 256 Magic-Jewelry-v1.2.0-iOS-arm64-unsigned.ipa > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Save temporary unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Magic-Jewelry-iOS-personal-test
+          path: ${{ runner.temp }}/out/
+          retention-days: 1
+          if-no-files-found: error
